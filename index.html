@@ -430,6 +430,14 @@
   .stat-pair .stat { flex: 1 0 auto; }
   .stat-pair .stat-value { white-space: nowrap; }
 
+  /* Xpenser on phones: "Saved" becomes a small line under each total instead of a second column */
+  @media (max-width: 480px) {
+    #stats-tracker .stat-pair { flex-direction: column; gap: 2px; }
+    #stats-tracker .tx-saved .stat-label { display: none; }
+    #stats-tracker .tx-saved .stat-value { font-size: 12px; }
+    #stats-tracker .tx-saved .stat-value::after { content: ' saved'; color: var(--subtle); }
+  }
+
   .stat-divider {
     width: 100%;
     height: 1px;
@@ -1007,31 +1015,42 @@ function trackerFromData(data) {
   });
   // Monthly budget from cashflow (Cloudflare or localStorage)
   const cashflow = data?.cashflow || safeParse(safeGet('depenses_cashflow_v1')) || {};
-  const cf = cashflow[P.month] || {};
-  const mInc = (parseFloat(cf.salary)||0) + (parseFloat(cf.partner)||0) + (parseFloat(cf.extra)||0) + (parseFloat(cf.extra2)||0);
-  return { wT, mT, yT, mInc };
+  const inc = cf => ['salary', 'partner', 'extra', 'extra2'].reduce((s, f) => s + (parseFloat((cf || {})[f]) || 0), 0);
+  let yInc = 0;
+  Object.entries(cashflow).forEach(([k, cf]) => { if (k.startsWith(P.year + '-')) yInc += inc(cf); });
+  return { wT, mT, yT, mInc: inc(cashflow[P.month]), yInc };
 }
 function trackerFromHub(h) {
   // Totals are anchored to their period: a total from an older week/month/year counts as 0
   const P = periods();
   return { wT: h.w === P.week ? h.wT : 0, mT: h.m === P.month ? h.mT : 0,
-           yT: h.y === P.year ? h.yT : 0, mInc: h.m === P.month ? h.mInc : 0 };
+           yT: h.y === P.year ? h.yT : 0, mInc: h.m === P.month ? h.mInc : 0,
+           yInc: h.y === P.year ? h.yInc : undefined };   // summaries saved before yInc existed: year saved shows —
 }
 function paintTracker(v, savedAt) {
   const el = document.getElementById('stats-tracker');
   if (!v) { el.innerHTML = noData('Open tracker to start'); return; }
-  const { wT, mT, yT, mInc } = v;
+  const { wT, mT, yT, mInc, yInc } = v;
   const budgetPct = mInc > 0 ? Math.min(100, Math.round((mT / mInc) * 100)) : 0;
   const barColor  = budgetPct < 70 ? '#00e5a0' : budgetPct < 90 ? '#ffd166' : '#ff6b6b';
   const barHTML   = mInc > 0
     ? `<div class="budget-bar-wrap"><div class="budget-bar-fill" style="width:${budgetPct}%;background:${barColor}"></div></div>`
     : '';
+  // Saved = income − expenses (Xpenser's "Remaining this month" / "Net for the year"); — when no income is logged
+  const saved = (inc, spent) => {
+    const n = inc - spent;
+    const val = inc > 0 ? `<span style="color:${n >= 0 ? '#00e5a0' : '#ff6b6b'}">${n < 0 ? '−' : ''}${fmt(Math.abs(n))}</span>` : '—';
+    return `<div class="stat tx-saved"><div class="stat-label">Saved</div><div class="stat-value">${val}</div></div>`;
+  };
   el.innerHTML =
     statHTML('This week',  fmt(wT),  true) +
     '<div class="stat-divider"></div>' +
-    `<div class="stat"><div class="stat-label">This month${mInc > 0 ? ' · '+budgetPct+'% of income' : ''}</div><div class="stat-value">${fmt(mT)}</div>${barHTML}</div>` +
+    `<div class="stat-pair">` +
+      `<div class="stat"><div class="stat-label">Month${mInc > 0 ? ' · '+budgetPct+'%' : ''}</div><div class="stat-value">${fmt(mT)}</div>${barHTML}</div>` +
+      saved(mInc, mT) +
+    `</div>` +
     '<div class="stat-divider"></div>' +
-    statHTML('This year',  fmt(yT));
+    `<div class="stat-pair">` + statHTML('Year', fmt(yT)) + saved(yInc, yT) + `</div>`;
   setFoot('footer-tracker', savedAt);
 }
 

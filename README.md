@@ -73,7 +73,7 @@ edits are flushed first (`LifeSync.flushPending()`).
 | Widget | `hub` fields |
 |---|---|
 | Do it! | `nToday`, `nWeek`, `today[]`, `week[]` (≤ 5 open items each, ≤ 40 chars, trimmed to fit) |
-| Xpenser | `w`, `wT`, `m`, `mT`, `mInc`, `y`, `yT` |
+| Xpenser | `w`, `wT`, `m`, `mT`, `mInc`, `y`, `yT`, `yInc` (year income; tile shows Saved = income − expenses for month and year) |
 | Xpenses Calculator | `now`/`fire`: `{ leftover, net, income }` |
 | Week Plan | `week`, `hours`, `free` (weekdays with < 2 h) |
 | FIRE Sim | `total`, `fr`, `co` (live COP/EUR, ticked Colombian assets only), `scen` |

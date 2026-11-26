@@ -2874,10 +2874,12 @@ function hubSummary() {
     if (k.startsWith(m)) mT += sum;
     if (k >= w && k <= sunday) wT += sum;
   });
-  const cf = (cfData || {})[m] || {};
-  const mInc = ['salary', 'partner', 'extra', 'extra2'].reduce((s, f) => s + (parseFloat(cf[f]) || 0), 0);
+  const inc = cf => ['salary', 'partner', 'extra', 'extra2'].reduce((s, f) => s + (parseFloat((cf || {})[f]) || 0), 0);
+  const mInc = inc((cfData || {})[m]);
+  let yInc = 0;
+  Object.entries(cfData || {}).forEach(([k, cf]) => { if (k.startsWith(y + '-')) yInc += inc(cf); });
   const r2 = n => Math.round(n * 100) / 100;
-  return { w, wT: r2(wT), m, mT: r2(mT), mInc: r2(mInc), y, yT: r2(yT) };
+  return { w, wT: r2(wT), m, mT: r2(mT), mInc: r2(mInc), y, yT: r2(yT), yInc: r2(yInc) };
 }
 
 async function cloudSave() {

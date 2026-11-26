@@ -1071,10 +1071,11 @@ def hub_summary_values(b):
     assert len(json.dumps(h, ensure_ascii=False, separators=(',', ':')).encode()) <= 800 and h['nToday'] == 10, 'Do it! summary not trimmed to fit'
     # Xpenser: totals anchored to this week / month / year
     data = {P['today']: [{'amt': '10.5'}], P['month'] + '-01': [{'amt': '100'}], P['year'] + '-01-01': [{'amt': '1000'}], '2001-01-01': [{'amt': '5'}]}
-    cf = {P['month']: {'salary': 2000, 'partner': '500'}}
+    other_m = P['year'] + ('-02' if P['month'][5:] == '01' else '-01')
+    cf = {P['month']: {'salary': 2000, 'partner': '500'}, other_m: {'salary': 1000, 'extra2': 50}, '2001-01': {'salary': 999}}
     h = saved('XPENSE_TRACKER.html', "localStorage.setItem('depenses_data_v1', %s); localStorage.setItem('depenses_cashflow_v1', %s);" % (json.dumps(json.dumps(data)), json.dumps(json.dumps(cf))), 'xpenser')
     exp_m = 10.5 + (100 if P['month'] + '-01' != P['today'] else 0)
-    assert (h['w'], h['m'], h['y'], h['mInc']) == (P['week'], P['month'], P['year'], 2500), h
+    assert (h['w'], h['m'], h['y'], h['mInc'], h['yInc']) == (P['week'], P['month'], P['year'], 2500, 3550), h
     assert h['mT'] == exp_m and h['yT'] == exp_m + (1000 if P['year'] + '-01-01' < P['month'] + '-01' else 0), h
     # Workout: month count anchored, last session, best kcal
     h = saved('workout_dashboard.html', "localStorage.setItem('workout_insights_v3', JSON.stringify({sessions:[{d:'2026-01-02',dur:30,kcal:700},{d:'2026-03-04',dur:45,kcal:300}],monthly:[{month:'%s',sessions:7}],ts:Date.now()}));" % P['month'], 'workout')
@@ -1293,7 +1294,7 @@ def seed_hub(worker, P):
     at = '2026-10-20T08:00:00Z'
     hubs = {
         'doit-lcc': {'nToday': 2, 'nWeek': 0, 'today': ['<b>bold</b> & co', 'Call bank'], 'week': []},
-        'xpenser': {'w': P['week'], 'wT': 42.5, 'm': P['month'], 'mT': 900, 'mInc': 1000, 'y': P['year'], 'yT': 9000},
+        'xpenser': {'w': P['week'], 'wT': 42.5, 'm': P['month'], 'mT': 900, 'mInc': 1000, 'y': P['year'], 'yT': 9000, 'yInc': 7500},
         'xpenses-calculator': {'now': {'leftover': 850, 'net': 0, 'income': 0}, 'fire': {'leftover': -120, 'net': 0, 'income': 0}},
         'weekplanner': {'week': 1, 'hours': 4.5, 'free': 3},
         'fire-sim': {'total': 216667, 'fr': 150000, 'co': 66667, 'scen': 'Plan <A>'},
@@ -1315,7 +1316,9 @@ def hub_renders_from_summaries_only(b):
     t = {k: stats_text(pg, k) for k in ('notes', 'tracker', 'calc', 'planner', 'fire', 'workout', 'kals', 'lukas', 'bici')}
     assert '<b>bold</b> & co' in t['notes'] and not pg.query_selector('#stats-notes b'), 'Do it! text must be escaped'
     assert '43' in t['tracker'], t['tracker']
-    assert '90% of income' in t['tracker'], t['tracker']
+    assert '90%' in t['tracker'], t['tracker']
+    tr = t['tracker'].replace('\u202f', ' ').replace('\xa0', ' ')
+    assert '100 €' in tr and '−1 500 €' in tr, f'saved = income − expenses (month +100, year −1 500): {tr}'
     assert 'Week 2' in t['planner'] and '4.5h' in t['planner'] and '3 free days' in t['planner'], t['planner']
     assert 'Plan <A>' in t['fire'] and not pg.query_selector('#stats-fire a'), t['fire']
     assert '5 sessions' in t['workout'] and '520 kcal' in t['workout'], t['workout']
@@ -1339,8 +1342,20 @@ def hub_old_periods_and_old_kals_summary(b):
     pg, errs = open_page(ctx, 'index.html')
     assert wait_until(pg, lambda: 'weekly check-in' in stats_text(pg, 'kals')), f'old Kals summary must show the start message: {stats_text(pg, "kals")}'
     tr = stats_text(pg, 'tracker').replace(' ', ' ').replace('\xa0', ' ')
-    assert tr.count('0 €') == 3 and 'of income' not in tr, f'old-period totals must count as 0: {tr}'
+    assert tr.count('0 €') == 3 and '%' not in tr and tr.count('—') == 2, f'old-period totals must count as 0, saved as —: {tr}'
     assert '0 sessions' in stats_text(pg, 'workout')
+    assert not errs, errs
+    ctx.close()
+
+@test
+def hub_tracker_summary_without_year_income(b):
+    P = periods_now(); worker = FakeWorker(); seed_hub(worker, P)
+    del worker.meta['xpenser']['hub']['yInc']   # saved before yInc existed
+    ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'index.html')
+    assert wait_until(pg, lambda: '90%' in stats_text(pg, 'tracker'))
+    tr = stats_text(pg, 'tracker').replace('\u202f', ' ').replace('\xa0', ' ')
+    assert '100 €' in tr and tr.count('—') == 1, f'month saved shown, year saved must be — without yInc: {tr}'
     assert not errs, errs
     ctx.close()
 
