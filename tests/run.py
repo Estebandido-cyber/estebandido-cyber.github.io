@@ -1295,7 +1295,7 @@ def seed_hub(worker, P):
     hubs = {
         'doit-lcc': {'nToday': 2, 'nWeek': 0, 'today': ['<b>bold</b> & co', 'Call bank'], 'week': []},
         'xpenser': {'w': P['week'], 'wT': 42.5, 'm': P['month'], 'mT': 900, 'mInc': 1000, 'y': P['year'], 'yT': 9000, 'yInc': 7500},
-        'xpenses-calculator': {'now': {'leftover': 850, 'net': 0, 'income': 0}, 'fire': {'leftover': -120, 'net': 0, 'income': 0}},
+        'xpenses-calculator': {'now': {'leftover': 850, 'net': 3075, 'income': 0}, 'fire': {'leftover': -120, 'net': 2410, 'income': 0}},
         'weekplanner': {'week': 1, 'hours': 4.5, 'free': 3},
         'fire-sim': {'total': 216667, 'fr': 150000, 'co': 66667, 'scen': 'Plan <A>'},
         'workout': {'m': P['month'], 'mN': 5, 'best': 520, 'last': '2026-10-18', 'dur': 45},
@@ -1317,6 +1317,8 @@ def hub_renders_from_summaries_only(b):
     assert '<b>bold</b> & co' in t['notes'] and not pg.query_selector('#stats-notes b'), 'Do it! text must be escaped'
     assert '43' in t['tracker'], t['tracker']
     assert '90%' in t['tracker'], t['tracker']
+    calc = t['calc'].replace('\u202f', ' ').replace('\xa0', ' ')
+    assert all(x in calc for x in ('850 €', '-120 €', '3 075 €', '2 410 €')), f'Calculator tile: left and expenses for now and FIRE: {calc}'
     tr = t['tracker'].replace('\u202f', ' ').replace('\xa0', ' ')
     assert '100 €' in tr and '−1 500 €' in tr, f'saved = income − expenses (month +100, year −1 500): {tr}'
     assert 'Week 2' in t['planner'] and '4.5h' in t['planner'] and '3 free days' in t['planner'], t['planner']

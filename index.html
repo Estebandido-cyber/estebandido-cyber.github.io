@@ -430,12 +430,14 @@
   .stat-pair .stat { flex: 1 0 auto; }
   .stat-pair .stat-value { white-space: nowrap; }
 
-  /* Xpenser on phones: "Saved" becomes a small line under each total instead of a second column */
+  #stats-calc .stat-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
+  /* Xpenser / Calculator on phones: the second figure becomes a small line under each total instead of a second column */
   @media (max-width: 480px) {
-    #stats-tracker .stat-pair { flex-direction: column; gap: 2px; }
-    #stats-tracker .tx-saved .stat-label { display: none; }
-    #stats-tracker .tx-saved .stat-value { font-size: 12px; }
+    #stats-tracker .stat-pair, #stats-calc .stat-pair { display: flex; flex-direction: column; gap: 2px; }
+    #stats-tracker .tx-saved .stat-label, #stats-calc .tx-saved .stat-label { display: none; }
+    #stats-tracker .tx-saved .stat-value, #stats-calc .tx-saved .stat-value { font-size: 12px; }
     #stats-tracker .tx-saved .stat-value::after { content: ' saved'; color: var(--subtle); }
+    #stats-calc .tx-saved .stat-value::after { content: ' expenses'; color: var(--subtle); }
   }
 
   .stat-divider {
@@ -1057,16 +1059,19 @@ function paintTracker(v, savedAt) {
 // ── Xpenses Calculator ──
 function calcFromLocal() {
   const outputs = safeParse(safeGet('xpenses_calculator_outputs'));
-  return { now: outputs?.now?.leftover ?? null, fire: outputs?.fire?.leftover ?? null };
+  return { now: outputs?.now?.leftover ?? null, fire: outputs?.fire?.leftover ?? null,
+           nowExp: outputs?.now?.net ?? null, fireExp: outputs?.fire?.net ?? null };
 }
-function calcFromHub(h) { return { now: h.now?.leftover ?? null, fire: h.fire?.leftover ?? null }; }
+function calcFromHub(h) { return { now: h.now?.leftover ?? null, fire: h.fire?.leftover ?? null,
+                                   nowExp: h.now?.net ?? null, fireExp: h.fire?.net ?? null }; }
 function paintCalc(v, savedAt) {
   const el = document.getElementById('stats-calc');
   if (!v || (v.now === null && v.fire === null)) { el.innerHTML = noData('Open calculator to start'); return; }
-  el.innerHTML =
-    statHTML('Left / month · now',  v.now  !== null ? fmt(v.now)  : '—', true) +
-    '<div class="stat-divider"></div>' +
-    statHTML('Left / month · FIRE', v.fire !== null ? fmt(v.fire) : '—');
+  // Expenses = the calculator's "Your expenses" (net) per tab; next to Left on wide tiles, a small line under it on phones
+  const row = (lbl, left, exp, big) =>
+    `<div class="stat-pair">` + statHTML(`Left · ${lbl}`, left !== null ? fmt(left) : '—', big) +
+    `<div class="stat tx-saved"><div class="stat-label">Expenses</div><div class="stat-value">${exp !== null ? fmt(exp) : '—'}</div></div></div>`;
+  el.innerHTML = row('now', v.now, v.nowExp, true) + '<div class="stat-divider"></div>' + row('FIRE', v.fire, v.fireExp);
   setFoot('footer-calc', savedAt);
 }
 
