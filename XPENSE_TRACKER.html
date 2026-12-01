@@ -14,6 +14,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <style>
   :root {
+    --exc: #ffb86b;
     --bg: #0e0f11;
     --surface: #16181c;
     --surface2: #1e2126;
@@ -218,6 +219,49 @@
     font-weight: 700;
     color: var(--accent);
   }
+
+  /* ─── EXCEPTIONAL ("what if"): in-memory marks, never saved ─── */
+  .exc-line {
+    font-family: 'DM Mono', monospace; font-size: 10px; line-height: 1.2;
+    color: var(--exc); white-space: nowrap;
+  }
+  .exc-line[hidden] { display: none; }
+  .exc-clear {
+    background: none; border: 0; padding: 0 0 0 4px; margin: 0; cursor: pointer;
+    color: var(--exc); font: inherit;
+  }
+  #hsg-main { align-items: flex-start; }
+  .exc-mode-btn {
+    background: transparent; border: 1px solid var(--border2); border-radius: 8px;
+    color: var(--text2); font-family: 'DM Mono', monospace; font-size: 11px;
+    letter-spacing: 1px; text-transform: uppercase; padding: 8px 12px; cursor: pointer;
+  }
+  .exc-mode-btn.on { border-color: var(--exc); color: var(--exc); }
+  .entry-row.exc { opacity: 0.45; box-shadow: inset 2px 0 0 var(--exc); }
+  .ev-exc {
+    font-size: 9px; color: var(--exc); border: 1px solid var(--exc);
+    border-radius: 4px; padding: 0 4px; margin-left: 6px; vertical-align: 1px;
+  }
+  body.exc-mode .entry-row:not(.entry-empty) { cursor: pointer; }
+  body.exc-mode .entry-row:not(.entry-empty) > * { pointer-events: none; }
+  body.exc-mode .entry-row:not(.entry-empty):hover { outline: 1px dashed var(--exc); outline-offset: 1px; }
+  .xm-exc {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .xm-exc-sub { font-size: 11px; color: var(--text3); }
+  .xm-switch {
+    position: relative; width: 40px; height: 22px; flex-shrink: 0;
+    border-radius: 11px; background: var(--surface3); border: 1px solid var(--border2);
+    transition: background 0.15s;
+  }
+  .xm-switch::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--text2); transition: transform 0.15s, background 0.15s;
+  }
+  .xm-switch.on { background: var(--exc); border-color: var(--exc); }
+  .xm-switch.on::after { transform: translateX(18px); background: #fff; }
 
   /* ─── BREAKDOWN ─── */
   .breakdown-section {
@@ -926,6 +970,8 @@
          Desktop and tablet (incl. 764px portrait) keep inline editing. ─── */
   .entry-view { display: none; }
   @media (max-width: 600px) {
+    .exc-mode-btn { display: none; }
+    .entry-row.exc { box-shadow: none; }
     /* Header: logo + title row, then totals and buttons on full-width rows */
     .header-totals, .header-actions { flex: 0 0 100%; margin-left: 0; }
     .header-totals { overflow-x: visible; }
@@ -1506,6 +1552,7 @@
       <div class="header-stat">
         <div class="header-stat-label">This Year</div>
         <div class="header-stat-value accent" id="hdr-year-total">0,00 €</div>
+        <div class="exc-line" id="hdr-year-exc" hidden></div>
       </div>
       <div class="header-stat">
         <div class="header-stat-label">This Month</div>
@@ -1549,9 +1596,11 @@
     <button class="month-nav-btn" onclick="changeMonth(-1)">‹</button>
     <div class="month-label" id="month-label">—</div>
     <button class="month-nav-btn" onclick="changeMonth(1)">›</button>
+    <button class="exc-mode-btn" id="exc-mode-btn" type="button" onclick="toggleExcMode()" title="Tap entries to leave them out of a what-if total (not saved)">⊘ Exceptional</button>
     <div class="month-total-badge">
       <div class="month-total-badge-label">Monthly Total</div>
       <div class="month-total-badge-value" id="month-total-badge">0,00 €</div>
+      <div class="exc-line" id="month-exc" hidden><span id="month-exc-amt"></span><button class="exc-clear" type="button" onclick="clearExc()" title="Clear all exceptional marks">✕</button></div>
     </div>
   </div>
 
@@ -1741,6 +1790,10 @@
     <input class="xm-input xm-amt" id="xm-amt" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00">
     <div class="xm-lbl">Payment</div>
     <div class="xm-methods" id="xm-methods"></div>
+    <div class="xm-exc" id="xm-exc" role="switch" aria-checked="false" tabindex="0">
+      <div><div>Exceptional</div><div class="xm-exc-sub">Shown as − under the totals · not saved</div></div>
+      <div class="xm-switch" id="xm-switch"></div>
+    </div>
     <div class="xm-actions">
       <button class="btn btn-danger" id="xm-del" onclick="deleteFromEntryModal()">Delete</button>
       <button class="btn btn-ghost" onclick="closeEntryModal()">Cancel</button>
@@ -1763,6 +1816,11 @@ const COLORS = [
 
 let currentYear, currentMonth;
 let data = {}; // { "YYYY-MM-DD": [{cat, amt, method}] }
+// Exceptional entries: a "what if" view only. Marks are the entry objects themselves, kept in memory:
+// never written to localStorage, the cloud or Drive, gone when the page is left or reloaded.
+// They never change any total; the month badge and the year header just show "−X exc." underneath.
+let excl = new Set();
+let excReady = false;   // marking waits for the first cloud load, which replaces `data`
 let settings = {
   methods: [
     { id: 'm2', name: 'Revolut', abbr: 'RV', color: '#5b9ef0' },
@@ -1789,7 +1847,7 @@ function init() {
   updateHeaderTotals();
   cfRender();
   notesRender();
-  cloudLoad();
+  cloudLoad().finally(() => { excReady = true; });
 }
 
 function loadFromStorage() {
@@ -1867,6 +1925,12 @@ function updateLastSaveBar(synced) {
 // ═══════════════════════════════════════════════
 function fmt(n) {
   return (n || 0).toLocaleString('fr-FR', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' €';
+}
+// Header totals: no decimals on tablet widths (769–1280 px), where the six figures don't fit otherwise
+const HDR_COMPACT_MQ = window.matchMedia('(min-width: 769px) and (max-width: 1280px)');
+function hdrFmt(n) {
+  if (!HDR_COMPACT_MQ.matches) return fmt(n);
+  return Math.round(n || 0).toLocaleString('fr-FR') + ' €';
 }
 
 function getDateKey(year, month, day) {
@@ -2036,6 +2100,7 @@ function renderEntryRow(key, idx) {
   row.dataset.idx = idx;
   row.id = `entry-${key}-${idx}`;
   if (isEmptyEntry(e)) row.classList.add('entry-empty');
+  if (excl.has(e)) row.classList.add('exc');
 
   const method = settings.methods.find(m => m.id === e.method) || settings.methods[0];
   const color = method ? method.color : '#888';
@@ -2048,7 +2113,7 @@ function renderEntryRow(key, idx) {
     <select class="entry-method-pill" style="background:${color}" title="${method ? method.name : ''}"
       data-field="method" data-key="${key}" data-idx="${idx}">${buildMethodOptions(e.method)}</select>
     <button class="entry-del" data-key="${key}" data-idx="${idx}" title="Remove">×</button>
-    <button class="entry-view" type="button" data-key="${key}" data-idx="${idx}"><span class="method-dot" style="background:${color}"></span><span class="ev-cat${e.cat ? '' : ' none'}">${escHtml(e.cat) || 'Item'}</span><span class="ev-amt">${fmt(parseFloat(e.amt) || 0)}</span></button>
+    <button class="entry-view" type="button" data-key="${key}" data-idx="${idx}"><span class="method-dot" style="background:${color}"></span><span class="ev-cat${e.cat ? '' : ' none'}">${escHtml(e.cat) || 'Item'}${excl.has(e) ? '<span class="ev-exc">EXC</span>' : ''}</span><span class="ev-amt">${fmt(parseFloat(e.amt) || 0)}</span></button>
   `;
 
   container.appendChild(row);
@@ -2166,6 +2231,7 @@ function updateMonthTotal() {
   const t = getMonthTotal();
   const el = document.getElementById('month-total-badge');
   if (el) el.textContent = fmt(t);
+  updateExcLines();
 }
 
 function updateHeaderTotals() {
@@ -2174,7 +2240,7 @@ function updateHeaderTotals() {
 
   // Today
   const todayTotal = (data[todayKey] || []).reduce((s,e) => s + (parseFloat(e.amt)||0), 0);
-  document.getElementById('hdr-day-total').textContent = fmt(todayTotal);
+  document.getElementById('hdr-day-total').textContent = hdrFmt(todayTotal);
 
   // This week (Mon–Sun)
   const day = now.getDay();
@@ -2187,7 +2253,7 @@ function updateHeaderTotals() {
     const k = getDateKey(d.getFullYear(), d.getMonth(), d.getDate());
     (data[k] || []).forEach(e => weekTotal += parseFloat(e.amt) || 0);
   }
-  document.getElementById('hdr-week-total').textContent = fmt(weekTotal);
+  document.getElementById('hdr-week-total').textContent = hdrFmt(weekTotal);
 
   // This month
   const prefix = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
@@ -2195,7 +2261,7 @@ function updateHeaderTotals() {
   Object.keys(data).forEach(k => {
     if (k.startsWith(prefix)) data[k].forEach(e => monthTotal += parseFloat(e.amt) || 0);
   });
-  document.getElementById('hdr-month-total').textContent = fmt(monthTotal);
+  document.getElementById('hdr-month-total').textContent = hdrFmt(monthTotal);
 
   // This year
   const yearPrefix = `${now.getFullYear()}-`;
@@ -2203,7 +2269,8 @@ function updateHeaderTotals() {
   Object.keys(data).forEach(k => {
     if (k.startsWith(yearPrefix)) data[k].forEach(e => yearTotal += parseFloat(e.amt) || 0);
   });
-  document.getElementById('hdr-year-total').textContent = fmt(yearTotal);
+  document.getElementById('hdr-year-total').textContent = hdrFmt(yearTotal);
+  updateExcLines();
 }
 
 // ═══════════════════════════════════════════════
@@ -2745,9 +2812,9 @@ function cfUpdateYear() {
 
   const hdrIncome = document.getElementById('hdr-yr-income');
   const hdrNet    = document.getElementById('hdr-yr-net');
-  if (hdrIncome) hdrIncome.textContent = yearIncome > 0 ? fmt(yearIncome) : '—';
+  if (hdrIncome) hdrIncome.textContent = yearIncome > 0 ? hdrFmt(yearIncome) : '—';
   if (hdrNet) {
-    hdrNet.textContent = (yearIncome === 0 && yearExpenses === 0) ? '—' : fmt(net);
+    hdrNet.textContent = (yearIncome === 0 && yearExpenses === 0) ? '—' : hdrFmt(net);
     hdrNet.style.color = (yearIncome === 0 && yearExpenses === 0) ? 'var(--text3)' : (net >= 0 ? 'var(--green)' : 'var(--red)');
   }
 }
@@ -2896,6 +2963,7 @@ async function cloudLoad() {
     if (!payload || !payload.data || Object.keys(payload.data).length === 0) return;
 
     data = payload.data;
+    excl = new Set();
     if (payload.settings) settings = payload.settings;
     if (payload.cashflow) {
       cfData = payload.cashflow;
@@ -2913,6 +2981,54 @@ async function cloudLoad() {
     notesRender();
   } catch(e) { console.warn('Cloud load failed', e); }
 }
+
+// ═══════════════════════════════════════════════
+// EXCEPTIONAL ("what if", in memory only)
+// ═══════════════════════════════════════════════
+function excSum(prefix) {
+  let t = 0;
+  Object.keys(data).forEach(k => {
+    if (k.startsWith(prefix)) (data[k] || []).forEach(e => { if (excl.has(e)) t += parseFloat(e.amt) || 0; });
+  });
+  return t;
+}
+function excFmt(n) { return '−' + fmt(n).replace(/,00 €$/, ' €') + ' exc.'; }
+function updateExcLines() {
+  const mEl = document.getElementById('month-exc');
+  const yEl = document.getElementById('hdr-year-exc');
+  if (!mEl || !yEl) return;
+  const m = excSum(`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`);
+  const y = excSum(`${new Date().getFullYear()}-`);
+  mEl.hidden = !m;
+  document.getElementById('month-exc-amt').textContent = excFmt(m);
+  yEl.hidden = !y;
+  yEl.textContent = excFmt(y);
+}
+function clearExc() {
+  excl = new Set();
+  renderMonth();
+  updateExcLines();
+}
+function toggleExcMode() {
+  const on = document.body.classList.toggle('exc-mode');
+  const btn = document.getElementById('exc-mode-btn');
+  btn.classList.toggle('on', on);
+  btn.textContent = on ? '✓ Done' : '⊘ Exceptional';
+  if (on && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+// Mark mode (tablet/desktop): a tap on an entry toggles it instead of editing it
+document.addEventListener('click', function(ev) {
+  if (!document.body.classList.contains('exc-mode') || PHONE_MQ.matches) return;
+  const row = ev.target.closest('.entry-row');
+  if (!row || row.classList.contains('entry-empty')) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const e = (data[row.dataset.key] || [])[parseInt(row.dataset.idx, 10)];
+  if (!e || isEmptyEntry(e) || !excReady) return;
+  if (excl.has(e)) excl.delete(e); else excl.add(e);
+  row.classList.toggle('exc', excl.has(e));
+  updateExcLines();
+}, true);
+HDR_COMPACT_MQ.addEventListener('change', () => { updateHeaderTotals(); cfUpdateYear(); });
 
 // ═══════════════════════════════════════════════
 // UNDO DELETE
@@ -3021,7 +3137,8 @@ function openEntryModal(key, idx) {
   const d = new Date(key + 'T12:00:00');
   document.getElementById('xm-title').textContent =
     `${DAY_NAMES[(d.getDay() + 6) % 7]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()].substring(0, 3)}`;
-  xmState = { key, idx, method: e ? e.method : (settings.defaultMethod || settings.methods[0]?.id || '') };
+  xmState = { key, idx, method: e ? e.method : (settings.defaultMethod || settings.methods[0]?.id || ''), exc: !!e && excl.has(e) };
+  renderXmExc();
   const catEl = document.getElementById('xm-cat');
   const amtEl = document.getElementById('xm-amt');
   catEl.value = e ? (e.cat || '') : '';
@@ -3062,13 +3179,17 @@ function saveEntryModal() {
     return;
   }
   if (!data[key]) data[key] = [];
+  let saved;
   if (idx == null) {
+    saved = { cat, amt, method };
     const slot = data[key].findIndex(isEmptyEntry); // reuse the blank placeholder row
-    if (slot >= 0) data[key][slot] = { cat, amt, method };
-    else data[key].push({ cat, amt, method });
+    if (slot >= 0) data[key][slot] = saved;
+    else data[key].push(saved);
   } else {
-    data[key][idx] = Object.assign({}, data[key][idx], { cat, amt, method });
+    excl.delete(data[key][idx]);
+    saved = data[key][idx] = Object.assign({}, data[key][idx], { cat, amt, method });
   }
+  if (xmState.exc && excReady) excl.add(saved);
   closeEntryModal();
   xmRefresh(key);
 }
@@ -3090,6 +3211,21 @@ document.addEventListener('click', function(e) {
   if (v) { openEntryModal(v.dataset.key, parseInt(v.dataset.idx, 10)); return; }
   const h = e.target.closest('.day-col[data-key] .day-header, .day-col[data-key] .day-total');
   if (h) openEntryModal(h.closest('.day-col').dataset.key, null);
+});
+
+function renderXmExc() {
+  const on = !!(xmState && xmState.exc);
+  document.getElementById('xm-switch').classList.toggle('on', on);
+  document.getElementById('xm-exc').setAttribute('aria-checked', on ? 'true' : 'false');
+}
+function toggleXmExc() {
+  if (!xmState) return;
+  xmState.exc = !xmState.exc;
+  renderXmExc();
+}
+document.getElementById('xm-exc').addEventListener('click', toggleXmExc);
+document.getElementById('xm-exc').addEventListener('keydown', function(e) {
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggleXmExc(); }
 });
 
 document.getElementById('xm-methods').addEventListener('click', function(e) {
