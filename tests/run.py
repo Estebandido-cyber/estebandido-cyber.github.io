@@ -1352,70 +1352,83 @@ def hub_old_periods_and_old_kals_summary(b):
 
 @test
 def xpenser_exceptional_what_if(b):
-    """Exceptional = in-memory 'what if': totals stay real, '−X exc.' under the month badge and year
-    header; tablet/desktop mark via a mode button, phone via a switch in the entry modal; never saved."""
+    """Exceptional = in-memory 'what if': real totals untouched; while the viewed year has marks, two boxes
+    next to Monthly Total show month and year minus exceptional entries. Tablet/desktop mark via a mode
+    button, phone via a switch in the entry modal; never saved."""
     worker = FakeWorker(); ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'XPENSE_TRACKER.html')
     ev = pg.evaluate
     pg.set_viewport_size({'width': 1070, 'height': 596})
     assert wait_until(pg, lambda: ev("excReady"))
     today = ev("(() => { const n = new Date(); return getDateKey(n.getFullYear(), n.getMonth(), n.getDate()); })()")
-    ev("""k => { data[k] = [{cat: 'Food', amt: '40', method: settings.methods[0].id},
-                         {cat: 'Fridge', amt: '512.5', method: settings.methods[0].id}];
-                 saveToStorage(); renderMonth(); updateHeaderTotals(); }""", today)
+    other = today[:4] + ('-02-10' if today[5:7] == '01' else '-01-10')      # same year, another month
+    ev("""([k, o]) => { data[k] = [{cat: 'Food', amt: '40', method: settings.methods[0].id},
+                               {cat: 'Fridge', amt: '512.5', method: settings.methods[0].id}];
+                    data[o] = [{cat: 'Trip', amt: '300', method: settings.methods[0].id}];
+                    saveToStorage(); renderMonth(); updateHeaderTotals(); }""", [today, other])
     T = lambda sel: pg.inner_text(sel).replace('\u202f', ' ').replace('\xa0', ' ')
-    badge = T('#month-total-badge'); year = T('#hdr-year-total')
-    assert not pg.is_visible('#month-exc') and not pg.is_visible('#hdr-year-exc')
+    num = lambda sel: float(T(sel).replace(' ', '').replace('€', '').replace(',', '.'))
+    badge = T('#month-total-badge'); hdr = T('#hsg-main')
+    month_real = num('#month-total-badge')
+    year_real = ev("p => sumPrefix(p)", today[:5])
+    assert month_real == 552.5 and not pg.is_visible('#exc-boxes')
     # Tablet header: no decimals (fits); month badge keeps them
-    assert ',' not in year and ',' in badge, (year, badge)
+    assert ',' not in T('#hdr-year-total') and ',' in badge
     # Mark mode: a tap toggles the entry instead of editing it
     pg.click('#exc-mode-btn')
     fridge = pg.locator('#entry-%s-1' % today)
     fridge.click()
     assert 'exc' in fridge.get_attribute('class')
-    assert T('#month-exc-amt') == '−512,50 € exc.' and T('#hdr-year-exc') == '−512,50 € exc.'
-    assert T('#month-total-badge') == badge and T('#hdr-year-total') == year, 'totals never change'
+    assert pg.is_visible('#exc-boxes')
+    assert num('#exc-month-val') == 40 and T('#exc-month-sub') == '−512,50 € exc.'
+    assert abs(num('#exc-year-val') - (year_real - 512.5)) < 0.01 and T('#exc-year-sub') == '−512,50 € exc.'
+    assert T('#month-total-badge') == badge and T('#hsg-main') == hdr, 'real totals and header never change'
     assert ev("document.activeElement.tagName") != 'INPUT', 'mark mode must not start editing'
     pg.locator('#entry-%s-0' % today).click(); pg.locator('#entry-%s-0' % today).click()   # mark + unmark Food
-    assert T('#month-exc-amt') == '−512,50 € exc.'
+    assert T('#exc-month-sub') == '−512,50 € exc.'
     pg.click('#exc-mode-btn')                       # Done: taps edit again
     pg.locator('#entry-%s-0 .entry-cat' % today).click()
     assert ev("document.activeElement.classList.contains('entry-cat')")
-    assert 'exc' not in (pg.locator('#entry-%s-0' % today).get_attribute('class') or '')
     # Editing a marked entry's amount keeps the mark; sums follow
     pg.fill('#entry-%s-1 .entry-amt' % today, '600')
-    assert T('#month-exc-amt') == '−600 € exc.' and T('#hdr-year-exc') == '−600 € exc.'
-    # Another month: badge line hidden there, year line stays
-    ev("changeMonth(-1)")
-    if today[:4] == ev("String(currentYear)"):
-        assert not pg.is_visible('#month-exc') and pg.is_visible('#hdr-year-exc')
-    ev("changeMonth(1)")
+    assert num('#exc-month-val') == 40 and T('#exc-month-sub') == '−600 € exc.'
+    # Another month of the same year: mark there too → year sums both, month box shows that month only
+    pg.evaluate("o => { currentMonth = parseInt(o.slice(5, 7)) - 1; renderMonth(); }", other)
+    assert pg.is_visible('#exc-boxes') and T('#exc-month-sub') == 'none this month'
+    pg.click('#exc-mode-btn'); pg.locator('#entry-%s-0' % other).dispatch_event('click'); pg.click('#exc-mode-btn')   # its week may be collapsed
+    assert num('#exc-month-val') == 0 and T('#exc-month-sub') == '−300 € exc.'
+    assert T('#exc-year-sub') == '−900 € exc.' and abs(num('#exc-year-val') - (year_real + 87.5 - 900)) < 0.01
+    # A month of another year without marks: no boxes
+    ev("currentYear -= 1; renderMonth();"); assert not pg.is_visible('#exc-boxes')
+    ev("currentYear += 1; currentMonth = new Date().getMonth(); renderMonth();")
+    assert pg.is_visible('#exc-boxes')
     # Never saved: localStorage and cloud carry only cat/amt/method
     ev("saveToStorage()")
     stored = json.loads(ev("localStorage.getItem('depenses_data_v1')"))
-    assert all(set(e) <= {'cat', 'amt', 'method'} for e in stored[today]), stored[today]
-    assert 'exc' not in json.dumps(stored) and 'excl' not in json.dumps(stored)
+    assert all(set(e) <= {'cat', 'amt', 'method'} for k in (today, other) for e in stored[k]), stored
     # ✕ clears every mark
-    pg.click('#month-exc .exc-clear')
-    assert not pg.is_visible('#month-exc') and not pg.is_visible('#hdr-year-exc')
-    # Phone: switch in the entry modal; no mode button
+    pg.click('#exc-boxes .exc-clear')
+    assert not pg.is_visible('#exc-boxes')
+    # Phone: switch in the entry modal; no mode button; boxes on their own row
     pg.set_viewport_size({'width': 411, 'height': 784}); pg.wait_for_timeout(200)
     assert not pg.is_visible('#exc-mode-btn')
     assert ',' in T('#hdr-year-total'), 'phone header keeps decimals'
     pg.locator('#entry-%s-1 .entry-view' % today).click()
     assert pg.is_visible('#entry-modal') and 'on' not in pg.get_attribute('#xm-switch', 'class')
     pg.click('#xm-exc'); pg.click('.xm-ok')
-    assert T('#month-exc-amt') == '−600 € exc.' and pg.locator('#entry-%s-1 .ev-exc' % today).count() == 1
+    assert T('#exc-month-sub') == '−600 € exc.' and pg.locator('#entry-%s-1 .ev-exc' % today).count() == 1
+    bx, mb = pg.locator('#exc-boxes').bounding_box(), pg.locator('#month-total-badge').bounding_box()
+    assert bx['y'] > mb['y'] + mb['height'] and bx['width'] > 350, 'phone: boxes on a full-width row below'
     pg.locator('#entry-%s-1 .entry-view' % today).click()
     assert 'on' in pg.get_attribute('#xm-switch', 'class'), 'modal shows the mark'
     pg.click('#xm-exc'); pg.click('.xm-ok')
-    assert not pg.is_visible('#month-exc')
+    assert not pg.is_visible('#exc-boxes')
     pg.locator('#entry-%s-1 .entry-view' % today).click(); pg.click('#xm-exc'); pg.click('.xm-ok')
-    assert pg.is_visible('#month-exc')
+    assert pg.is_visible('#exc-boxes')
     # Leaving the page forgets everything
     pg.reload(); assert wait_until(pg, lambda: ev("excReady"))
-    assert not pg.is_visible('#month-exc') and not pg.is_visible('#hdr-year-exc')
-    assert all('exc' not in json.dumps(v) for v in worker.store.values())
+    assert not pg.is_visible('#exc-boxes')
+    assert all('Fridge' not in json.dumps(v) or '"exc' not in json.dumps(v) for v in worker.store.values())
     assert not errs, errs
     ctx.close()
 

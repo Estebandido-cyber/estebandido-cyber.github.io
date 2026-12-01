@@ -230,7 +230,11 @@
     background: none; border: 0; padding: 0 0 0 4px; margin: 0; cursor: pointer;
     color: var(--exc); font: inherit;
   }
-  #hsg-main { align-items: flex-start; }
+  .exc-boxes { display: flex; gap: 10px; margin-left: auto; }
+  .exc-boxes[hidden] { display: none; }
+  .exc-boxes:not([hidden]) + .month-total-badge { margin-left: 0; }
+  .exc-box { border-color: var(--exc); }
+  .exc-box .month-total-badge-value { color: var(--exc); }
   .exc-mode-btn {
     background: transparent; border: 1px solid var(--border2); border-radius: 8px;
     color: var(--text2); font-family: 'DM Mono', monospace; font-size: 11px;
@@ -969,6 +973,13 @@
   /* ─── PHONE (≤600px): read-only day list, add/edit via entry modal.
          Desktop and tablet (incl. 764px portrait) keep inline editing. ─── */
   .entry-view { display: none; }
+  /* Phone and tablet portrait: the what-if boxes take their own row under the month name */
+  @media (max-width: 768px) {
+    .month-nav { flex-wrap: wrap; row-gap: 10px; }
+    .exc-boxes { order: 1; flex: 0 0 100%; margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; }
+    .exc-boxes:not([hidden]) + .month-total-badge { margin-left: auto; }
+    .exc-box { align-items: center; margin-left: 0; }
+  }
   @media (max-width: 600px) {
     .exc-mode-btn { display: none; }
     .entry-row.exc { box-shadow: none; }
@@ -1552,7 +1563,6 @@
       <div class="header-stat">
         <div class="header-stat-label">This Year</div>
         <div class="header-stat-value accent" id="hdr-year-total">0,00 €</div>
-        <div class="exc-line" id="hdr-year-exc" hidden></div>
       </div>
       <div class="header-stat">
         <div class="header-stat-label">This Month</div>
@@ -1597,10 +1607,21 @@
     <div class="month-label" id="month-label">—</div>
     <button class="month-nav-btn" onclick="changeMonth(1)">›</button>
     <button class="exc-mode-btn" id="exc-mode-btn" type="button" onclick="toggleExcMode()" title="Tap entries to leave them out of a what-if total (not saved)">⊘ Exceptional</button>
+    <div class="exc-boxes" id="exc-boxes" hidden>
+      <div class="month-total-badge exc-box">
+        <div class="month-total-badge-label">Year · no exc.</div>
+        <div class="month-total-badge-value" id="exc-year-val">0,00 €</div>
+        <div class="exc-line" id="exc-year-sub"></div>
+      </div>
+      <div class="month-total-badge exc-box">
+        <div class="month-total-badge-label">Month · no exc.</div>
+        <div class="month-total-badge-value" id="exc-month-val">0,00 €</div>
+        <div class="exc-line"><span id="exc-month-sub"></span><button class="exc-clear" type="button" onclick="clearExc()" title="Clear all exceptional marks">✕</button></div>
+      </div>
+    </div>
     <div class="month-total-badge">
       <div class="month-total-badge-label">Monthly Total</div>
       <div class="month-total-badge-value" id="month-total-badge">0,00 €</div>
-      <div class="exc-line" id="month-exc" hidden><span id="month-exc-amt"></span><button class="exc-clear" type="button" onclick="clearExc()" title="Clear all exceptional marks">✕</button></div>
     </div>
   </div>
 
@@ -2270,7 +2291,6 @@ function updateHeaderTotals() {
     if (k.startsWith(yearPrefix)) data[k].forEach(e => yearTotal += parseFloat(e.amt) || 0);
   });
   document.getElementById('hdr-year-total').textContent = hdrFmt(yearTotal);
-  updateExcLines();
 }
 
 // ═══════════════════════════════════════════════
@@ -2993,16 +3013,24 @@ function excSum(prefix) {
   return t;
 }
 function excFmt(n) { return '−' + fmt(n).replace(/,00 €$/, ' €') + ' exc.'; }
+function sumPrefix(prefix) {
+  let t = 0;
+  Object.keys(data).forEach(k => { if (k.startsWith(prefix)) (data[k] || []).forEach(e => t += parseFloat(e.amt) || 0); });
+  return t;
+}
+// What-if boxes next to Monthly Total: viewed month and its year, minus exceptional entries.
+// Shown only while that year has marks; real totals are untouched.
 function updateExcLines() {
-  const mEl = document.getElementById('month-exc');
-  const yEl = document.getElementById('hdr-year-exc');
-  if (!mEl || !yEl) return;
-  const m = excSum(`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`);
-  const y = excSum(`${new Date().getFullYear()}-`);
-  mEl.hidden = !m;
-  document.getElementById('month-exc-amt').textContent = excFmt(m);
-  yEl.hidden = !y;
-  yEl.textContent = excFmt(y);
+  const box = document.getElementById('exc-boxes');
+  if (!box) return;
+  const mp = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`, yp = `${currentYear}-`;
+  const m = excSum(mp), y = excSum(yp);
+  box.hidden = !y;
+  if (!y) return;
+  document.getElementById('exc-month-val').textContent = fmt(sumPrefix(mp) - m);
+  document.getElementById('exc-month-sub').textContent = m ? excFmt(m) : 'none this month';
+  document.getElementById('exc-year-val').textContent = fmt(sumPrefix(yp) - y);
+  document.getElementById('exc-year-sub').textContent = excFmt(y);
 }
 function clearExc() {
   excl = new Set();
