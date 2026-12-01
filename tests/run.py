@@ -668,13 +668,20 @@ def fire_sim_rules(b):
     assert ev("cagr('cto') === cagr('pea')"), 'CTO = PEA switch not applied'
     assert not errs, errs
     ctx.close()
-    # Old saves with a single rate are migrated (local storage + scenarios)
+    # Old saves with a single rate are migrated (local storage + old Today scenario, copied into every tab)
+    ctx = new_context(b, FakeWorker())
+    ctx.add_init_script("""localStorage.setItem('fire-sim-v1', JSON.stringify({ S: { pea: 100, 'pea-r': 6, cto: 45, 'cto-r': 4 } }));""")
+    pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(500)
+    r = pg.evaluate("[S['pea-r1'], S['pea-r9'], S['cto-r5'], 'pea-r' in S, scenarios[2].snap.S['pea-r4']]")
+    assert r == [6, 6, 4, False, 6], f'old single-rate save not migrated: {r}'
+    assert not errs, errs
+    ctx.close()
     ctx = new_context(b, FakeWorker())
     ctx.add_init_script("""localStorage.setItem('fire-sim-v1', JSON.stringify({ S: { pea: 100, 'pea-r': 6, cto: 45, 'cto-r': 4 },
         scenarios: [{ name: 'old', snap: { S: { pea: 90, 'pea-r': 3, 'cto-r': 2 } }, meta: '' }, null, null] }));""")
     pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(500)
-    r = pg.evaluate("[S['pea-r1'], S['pea-r9'], S['cto-r5'], 'pea-r' in S, scenarios[0].snap.S['pea-r4']]")
-    assert r == [6, 6, 4, False, 3], f'old single-rate save not migrated: {r}'
+    r = pg.evaluate("[S['pea-r1'], S['cto-r5'], 'pea-r' in S, scenarios[1].snap.S['pea-r4'], scenarios[2].snap.S.pea]")
+    assert r == [3, 2, False, 3, 90], f'old single-rate scenario not migrated: {r}'
     assert not errs, errs
     ctx.close()
 
@@ -1199,15 +1206,15 @@ def fire_open_never_pushes_stale_copy(b):
         pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(1200); return pg, errs
     pg, errs = openp(lap); pg.evaluate("S.pea = 100; draw(); cloudSave()"); pg.wait_for_timeout(600); assert not errs, errs; pg.close()
     pg, _ = openp(ph); assert pg.evaluate('S.pea') == 100; pg.close()
-    # Laptop edits the PEA and saves a scenario (the per-tab save)
-    pg, _ = openp(lap); pg.evaluate("S.pea = 150; draw(); saveScenario(1); cloudSave()"); pg.wait_for_timeout(800); pg.close()
+    # Laptop switches to the RCC tab and edits the PEA there (tabs save on every edit)
+    pg, _ = openp(lap); pg.evaluate("switchScenTab(1); S.pea = 150; draw(); cloudSave()"); pg.wait_for_timeout(800); pg.close()
     assert W.posted('fire-sim')['S']['pea'] == 150
     # Phone's local copy now differs from its last sync without being an edit (as after an upgrade)
     pg, _ = openp(ph)
     pg.evaluate("() => { const k = LS_KEY, d = JSON.parse(localStorage.getItem(k)); delete d.S.pee; d.S.liv = 7; localStorage.setItem(k, JSON.stringify(d)); }")
     pg.close()
     pg, errs = openp(ph); pg.wait_for_timeout(800)
-    assert pg.evaluate('S.pea') == 150 and pg.evaluate('!!scenarios[1]'), 'phone must show the laptop edit and scenario'
+    assert pg.evaluate('[S.pea, activeScenario, scenarios[1].snap.S.pea, scenarios[0].snap.S.pea]') == [150, 1, 150, 100], 'phone must show the laptop edit in its tab'
     assert W.posted('fire-sim')['S']['pea'] == 150, 'opening the phone must not overwrite the cloud'
     assert not errs, errs; pg.close()
     pg, _ = openp(lap); assert pg.evaluate('S.pea') == 150; pg.close()
@@ -1218,6 +1225,52 @@ def fire_open_never_pushes_stale_copy(b):
     assert W.posted('fire-sim')['S']['pea'] == 150
     W.offline = False; pg.evaluate("LifeSync.flushPending()"); wait_until(pg, lambda: W.posted('fire-sim')['S']['pea'] == 175, 10)
     pg.close(); lap.close(); ph.close()
+
+@test
+def fire_tabs_are_independent(b):
+    # Tabs Today / RCC / RC (Dec 2026): one click switches, each tab keeps its own values, nothing to save by hand
+    W = FakeWorker()
+    with Server() as srv:
+        ctx = new_context(b, W)
+        pg, errs = open_page(ctx, srv.base + 'FIRE_SIM.html'); wait_until(pg, lambda: pg.evaluate('cloudReady')); pg.wait_for_timeout(200)
+        ev = pg.evaluate
+        assert ev("scenarios.map(s => s.name)") == ['Today', 'RCC', 'RC'] and ev('activeScenario') == 0
+        ev("S.pea = 111; S.p2s_50 = 2000; document.getElementById('cb-cop1').checked = false; draw()")
+        pg.click('#scen-tab-1'); pg.wait_for_timeout(100)
+        assert ev('activeScenario') == 1 and ev("document.getElementById('scen-tab-1').classList.contains('active')")
+        ev("S.pea = 122; S.startAge = 50; S.p2s_50 = 2500; document.getElementById('cb-cop1').checked = true; draw()")
+        pg.click('#scen-tab-2'); pg.wait_for_timeout(100)
+        ev("S.pea = 133; draw()")
+        pg.click('#scen-tab-0'); pg.wait_for_timeout(100)
+        r = ev("[S.pea, S.startAge, S.p2s_50, document.getElementById('cb-cop1').checked]")
+        assert r == [111, 46, 2000, False], f'Today tab changed by the other tabs: {r}'
+        pg.click('#scen-tab-1'); pg.wait_for_timeout(100)
+        r = ev("[S.pea, S.startAge, S.p2s_50, document.getElementById('cb-cop1').checked, document.getElementById('ph1-label').textContent]")
+        assert r[:4] == [122, 50, 2500, True] and '50' in r[4], f'RCC tab not restored: {r}'
+        ev("cloudSave()"); wait_until(pg, lambda: (W.posted('fire-sim') or {}).get('activeScenario') == 1, 6)
+        d = W.posted('fire-sim')
+        assert [t['snap']['S']['pea'] for t in d['scenarios']] == [111, 122, 133] and d['tabs'] == 1, d['scenarios']
+        assert d['hub']['scen'] == 'RCC' and d['S']['pea'] == 122, 'Hub must show the last active tab'
+        assert not errs, errs
+        pg.close()
+        # Reopen: last active tab and every tab's values come back
+        pg, errs = open_page(ctx, srv.base + 'FIRE_SIM.html'); wait_until(pg, lambda: pg.evaluate('cloudReady')); pg.wait_for_timeout(200)
+        assert pg.evaluate("[activeScenario, S.pea, scenarios[0].snap.S.pea, scenarios[2].snap.S.pea]") == [1, 122, 111, 133]
+        assert not errs, errs
+        ctx.close()
+    # Pre-tabs saves: Today's values go into all three tabs (on-screen values when Today was active)
+    def opened(saved):
+        ctx = new_context(b, FakeWorker())
+        ctx.add_init_script("localStorage.setItem('fire-sim-v1', %s);" % json.dumps(json.dumps(saved)))
+        pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(500)
+        r = pg.evaluate("[activeScenario, S.pea, ...scenarios.map(s => s.snap.S.pea), ...scenarios.map(s => s.name)]")
+        assert not errs, errs; ctx.close(); return r
+    old = [{'name': 'Today', 'snap': {'S': {'pea': 90}}, 'meta': 'x'}, {'name': 'RCC', 'snap': {'S': {'pea': 50}}, 'meta': 'y'}, None]
+    assert opened({'S': {'pea': 70}, 'scenarios': old, 'activeScenario': 1}) == [0, 90, 90, 90, 90, 'Today', 'RCC', 'RC']
+    assert opened({'S': {'pea': 70}, 'scenarios': old, 'activeScenario': 0}) == [0, 70, 70, 70, 70, 'Today', 'RCC', 'RC']
+    # A tabs save re-saved by a page still on the old code (no `tabs` flag, no `meta`) keeps its tabs
+    tabs = [{'name': n, 'snap': {'S': {'pea': v}}} for n, v in (('Today', 1), ('RCC', 2), ('RC', 3))]
+    assert opened({'S': {'pea': 3}, 'scenarios': tabs, 'activeScenario': 2})[:5] == [2, 3, 1, 2, 3]
 
 @test
 def fire_type_and_hold(b):

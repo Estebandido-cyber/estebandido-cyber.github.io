@@ -145,32 +145,14 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
    SCENARIO STRIP
 ═══════════════════════════════════════════════ */
 #scen-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-tertiary); white-space: nowrap; flex-shrink: 0; }
-.scen-card {
-  flex: 1; min-width: 0; border-radius: 7px; min-height: 34px;
-  border: 1px solid var(--scen-empty-border); background: var(--scen-empty-bg);
-  padding: 5px 9px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  transition: border-color .15s, background .15s, box-shadow .15s;
+.scen-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--scen-empty-bg); border: 1px solid var(--scen-empty-border); }
+.scen-tab {
+  font-family: inherit; font-size: 12px; font-weight: 600; padding: 5px 22px; border-radius: 99px; cursor: pointer;
+  border: 1px solid transparent; background: transparent; color: var(--color-text-secondary); white-space: nowrap;
+  transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
 }
-.scen-card.filled  { border-color: var(--scen-filled-border);  background: var(--scen-filled-bg); }
-.scen-card.active  { border-color: var(--scen-active-border);  background: var(--scen-active-bg); box-shadow: 0 0 0 2px var(--scen-active-glow); }
-.scen-info { flex: 1; min-width: 0; overflow: hidden; }
-.scen-name-wrap { display: flex; align-items: center; gap: 4px; }
-.scen-name {
-  font-size: 11px; font-weight: 600; color: var(--color-text-primary);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px;
-  border: none; background: transparent; padding: 0; cursor: text; outline: none;
-}
-.scen-name:focus { background: var(--color-bg-secondary); border-radius: 3px; padding: 0 3px; }
-.scen-badge-active { font-size: 9px; font-weight: 700; background: var(--color-text-info); color: #fff; border-radius: 3px; padding: 1px 4px; flex-shrink: 0; display: none; }
-.scen-card.active .scen-badge-active { display: inline-block; }
-.scen-meta { font-size: 9px; color: var(--color-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-.scen-card.filled .scen-meta { color: var(--color-text-secondary); }
-.scen-actions { display: flex; gap: 3px; flex-shrink: 0; }
-.scen-btn { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 4px; cursor: pointer; border: 1px solid var(--color-border-secondary); background: transparent; color: var(--color-text-secondary); white-space: nowrap; transition: opacity .12s; }
-.scen-btn:hover { opacity: .7; }
-.scen-btn-save  { border-color: var(--teal-border); color: var(--color-text-success); }
-.scen-btn-load  { border-color: var(--blue-border); color: var(--color-text-info); }
-.scen-btn-clear { border-color: var(--color-border-secondary); color: var(--color-text-tertiary); }
+.scen-tab:hover { color: var(--color-text-primary); }
+.scen-tab.active { background: var(--scen-active-bg); border-color: var(--scen-active-border); color: var(--color-text-info); box-shadow: 0 0 0 2px var(--scen-active-glow); }
 
 /* ═══════════════════════════════════════════════
    SAVE TOAST
@@ -468,51 +450,12 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   .m-info.alone { display: block; margin: 2px 0 0 auto; }
 }
 
-/* ── MOBILE: scenario strip — label on own line, cards fill width ── */
+/* ── MOBILE: scenario tabs fill the width, no label ── */
 @media (max-width: 640px) {
-  #sticky-row2 {
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 6px 12px 8px;
-  }
-  #scen-label {
-    flex-basis: 100%;
-    font-size: 9px;
-    margin-bottom: 0;
-  }
-  .scen-card {
-    flex: 1 1 calc(33% - 4px);
-    min-width: 0;
-    /* Stack info on top, buttons below */
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 5px 7px 5px;
-    gap: 4px;
-  }
-  .scen-info {
-    width: 100%;
-    overflow: visible;
-  }
-  .scen-name-wrap {
-    overflow: visible;
-    flex-wrap: wrap;
-    gap: 3px;
-  }
-  .scen-name { max-width: 100%; font-size: 10px; }
-  .scen-badge-active {
-    display: none; /* controlled by JS */
-    font-size: 8px;
-    padding: 1px 3px;
-    position: static;
-  }
-  .scen-card.active .scen-badge-active { display: inline-block; }
-  .scen-meta { font-size: 8px; white-space: normal; line-height: 1.3; }
-  .scen-actions {
-    width: 100%;
-    justify-content: flex-start;
-    gap: 3px;
-  }
-  .scen-btn { font-size: 9px; padding: 2px 5px; }
+  #sticky-row2 { padding: 6px 12px 7px; }
+  #scen-label { display: none; }
+  .scen-tabs { display: flex; flex: 1; }
+  .scen-tab { flex: 1; padding: 5px 8px; }
 }
 
 /* ── GOOGLE DRIVE BUTTONS ── */
@@ -620,38 +563,10 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   </div>
   <div id="sticky-row2">
     <span id="scen-label">Scenarios</span>
-    <div class="scen-card" id="scen-0">
-      <div class="scen-info">
-        <div class="scen-name-wrap"><input class="scen-name" id="scen-name-0" value="Today" onchange="renameScenario(0,this.value)"><span class="scen-badge-active">ACTIVE</span></div>
-        <div class="scen-meta" id="scen-meta-0">Empty</div>
-      </div>
-      <div class="scen-actions">
-        <button class="scen-btn scen-btn-save"  onclick="saveScenario(0)">Save</button>
-        <button class="scen-btn scen-btn-load"  onclick="loadScenario(0)"  id="scen-load-0"  style="display:none">Load</button>
-        <button class="scen-btn scen-btn-clear" onclick="clearScenario(0)" id="scen-clear-0" style="display:none">✕</button>
-      </div>
-    </div>
-    <div class="scen-card" id="scen-1">
-      <div class="scen-info">
-        <div class="scen-name-wrap"><input class="scen-name" id="scen-name-1" value="RCC" onchange="renameScenario(1,this.value)"><span class="scen-badge-active">ACTIVE</span></div>
-        <div class="scen-meta" id="scen-meta-1">Empty</div>
-      </div>
-      <div class="scen-actions">
-        <button class="scen-btn scen-btn-save"  onclick="saveScenario(1)">Save</button>
-        <button class="scen-btn scen-btn-load"  onclick="loadScenario(1)"  id="scen-load-1"  style="display:none">Load</button>
-        <button class="scen-btn scen-btn-clear" onclick="clearScenario(1)" id="scen-clear-1" style="display:none">✕</button>
-      </div>
-    </div>
-    <div class="scen-card" id="scen-2">
-      <div class="scen-info">
-        <div class="scen-name-wrap"><input class="scen-name" id="scen-name-2" value="RC" onchange="renameScenario(2,this.value)"><span class="scen-badge-active">ACTIVE</span></div>
-        <div class="scen-meta" id="scen-meta-2">Empty</div>
-      </div>
-      <div class="scen-actions">
-        <button class="scen-btn scen-btn-save"  onclick="saveScenario(2)">Save</button>
-        <button class="scen-btn scen-btn-load"  onclick="loadScenario(2)"  id="scen-load-2"  style="display:none">Load</button>
-        <button class="scen-btn scen-btn-clear" onclick="clearScenario(2)" id="scen-clear-2" style="display:none">✕</button>
-      </div>
+    <div class="scen-tabs" role="tablist">
+      <button class="scen-tab" id="scen-tab-0" role="tab" onclick="switchScenTab(0)">Today</button>
+      <button class="scen-tab" id="scen-tab-1" role="tab" onclick="switchScenTab(1)">RCC</button>
+      <button class="scen-tab" id="scen-tab-2" role="tab" onclick="switchScenTab(2)">RC</button>
     </div>
   </div>
 </div>
@@ -1034,8 +949,8 @@ let allRows      = [];
 let currentTab   = 'all';
 let toastTimer   = null;
 const p2Init     = new Set();
-const scenarios  = [null, null, null];
-let activeScenario = null;
+const scenarios  = [null, null, null];   // tabs Today / RCC / RC: { name, snap: { S, colChecks } }
+let activeScenario = 0;                    // S = working copy of this tab
 
 /* ═══════════════════════════════════════════════
    PERSISTENCE — localStorage
@@ -1087,9 +1002,10 @@ function migrateReturns(src) {
 
 function saveState(silent) {
   try {
+    syncActiveTab();
     localStorage.setItem(LS_KEY, JSON.stringify({
       S: { ...S }, colChecks: getColChecks(),
-      scenarios, activeScenario, savedAt: new Date().toISOString()
+      scenarios, activeScenario, tabs: 1, savedAt: new Date().toISOString()
     }));
     // Before the cloud copy is loaded, only a real edit may be queued for upload. Automatic saves on open
     // (first render, migrateState upgrades, rate redraws) would otherwise mark this device's older copy as
@@ -1116,8 +1032,7 @@ function loadState() {
       });
     }
     applyColChecks(p.colChecks);
-    if (p.scenarios)      p.scenarios.forEach((s, i) => { if (s?.snap?.S) migrateState(s.snap.S); scenarios[i] = s || null; });
-    if (p.activeScenario !== undefined) activeScenario = p.activeScenario;
+    loadTabs(p);
     return true;
   } catch(e) { console.warn('Load failed', e); return false; }
 }
@@ -1164,9 +1079,10 @@ function hubSummary() {
 }
 
 function cloudPayload() {
+  syncActiveTab();
   return {
     version: 1, appName: 'FIRE Sim', savedAt: new Date().toISOString(),
-    S: { ...S }, colChecks: getColChecks(), scenarios, activeScenario,
+    S: { ...S }, colChecks: getColChecks(), scenarios, activeScenario, tabs: 1,
     hub: hubSummary()
   };
 }
@@ -1196,8 +1112,7 @@ async function cloudLoad() {
     migrateState(p.S);
     Object.keys(p.S).forEach(k => { S[k] = p.S[k]; if (!(k in LIM)) LIM[k] = [0, 1e9]; });
     applyColChecks(p.colChecks);
-    if (p.scenarios)      p.scenarios.forEach((s, i) => { if (s?.snap?.S) migrateState(s.snap.S); scenarios[i] = s || null; });
-    if (p.activeScenario !== undefined) activeScenario = p.activeScenario;
+    loadTabs(p);
     saveState(true);
     draw(true);
     cfStatus('ok');
@@ -1210,64 +1125,60 @@ async function cloudLoad() {
 }
 
 /* ═══════════════════════════════════════════════
-   SCENARIOS
+   SCENARIO TABS — Today / RCC / RC
+   Each tab keeps its own values, like the Xpenses Calculator tabs: S is the working copy of the active
+   tab and every save writes it back (syncActiveTab), so a tab can never overwrite another one.
 ═══════════════════════════════════════════════ */
+const TAB_NAMES = ['Today', 'RCC', 'RC'];
 function captureSnapshot() {
   return { S: { ...S }, colChecks: getColChecks() };
 }
 function applySnapshot(snap) {
   p2Init.clear();
   migrateState(snap.S);
+  // Phase-2 year keys depend on the departure age: drop the previous tab's so they don't leak in
+  Object.keys(S).forEach(k => { if (/^p2[si]_\d+$/.test(k)) delete S[k]; });
   Object.keys(snap.S).forEach(k => { S[k] = snap.S[k]; if (!(k in LIM)) LIM[k] = [0,1e9]; });
   applyColChecks(snap.colChecks);
 }
-function buildScenMeta(snap) {
-  const fr = (snap.S.pea + (snap.S.pee ?? 95) + snap.S.av + snap.S.cto + snap.S.liv + snap.S.cash + (snap.S.per || 0)) * 1000;
-  return '🇫🇷 €' + Math.round(fr / 1000) + 'K  ·  depart ' + snap.S.startAge;
+function syncActiveTab() {
+  if (![0, 1, 2].includes(activeScenario)) activeScenario = 0;
+  scenarios[activeScenario] = { name: TAB_NAMES[activeScenario], snap: captureSnapshot() };
 }
-function saveScenario(idx) {
-  const snap = captureSnapshot();
-  const nameEl = document.getElementById('scen-name-' + idx);
-  scenarios[idx] = { name: nameEl?.value || ('Scenario ' + (idx+1)), snap, meta: buildScenMeta(snap) };
-  activeScenario = idx;
-  saveState();
-  renderScenarioCards();
-  showToast('Scenario saved ✓');
+// Load the tabs of a saved payload (local, cloud or Drive). Tab saves have `tabs: 1` (or, when re-saved by a
+// page still on the old code, three snapshots without the old `meta`). Older Save/Load scenario saves:
+// Today's values go into all three tabs (owner's choice, Dec 2026 — the old snapshots are not kept).
+function loadTabs(p) {
+  const sc = Array.isArray(p.scenarios) ? p.scenarios.slice(0, 3) : [];
+  const isTabs = sc.length === 3 && sc.every(s => s?.snap?.S) && (p.tabs === 1 || sc.every(s => !('meta' in s)));
+  if (isTabs) {
+    sc.forEach((s, i) => { migrateState(s.snap.S); scenarios[i] = { name: TAB_NAMES[i], snap: s.snap }; });
+    activeScenario = [0, 1, 2].includes(p.activeScenario) ? p.activeScenario : 0;
+    // The payload's S is the active tab's latest values (a page on the old code may have edited S only)
+    if (p.S) applySnapshot({ S: p.S, colChecks: p.colChecks });
+    syncActiveTab();
+    return;
+  }
+  // Pre-tabs: on-screen values if Today was the active scenario, else Today's snapshot, else on-screen values
+  const s0 = sc[0]?.snap;
+  if (p.activeScenario !== 0 && s0?.S) applySnapshot(s0);
+  activeScenario = 0;
+  for (let i = 0; i < 3; i++) scenarios[i] = { name: TAB_NAMES[i], snap: captureSnapshot() };
 }
-function loadScenario(idx) {
-  if (!scenarios[idx]) return;
-  applySnapshot(scenarios[idx].snap);
-  activeScenario = idx;
-  draw(); // calls saveState inside
-  showToast('Scenario loaded ✓');
+function switchScenTab(i) {
+  if (i === activeScenario || !scenarios[i]?.snap?.S) return;
+  syncActiveTab();
+  activeScenario = i;
+  applySnapshot(scenarios[i].snap);
+  draw(true);   // redraw + save (records the active tab for the Hub), no toast
 }
-function clearScenario(idx) {
-  scenarios[idx] = null;
-  if (activeScenario === idx) activeScenario = null;
-  saveState();
-  renderScenarioCards();
-  showToast('Scenario cleared');
-}
-function renameScenario(idx, name) {
-  if (scenarios[idx]) { scenarios[idx].name = name; saveState(); }
-}
-const OLD_SCEN_NAMES = ['Base', 'Optimistic', 'Pessimistic'], SCEN_NAMES = ['Today', 'RCC', 'RC'];
-function renderScenarioCards() {
+function renderScenTabs() {
   for (let i = 0; i < 3; i++) {
-    const card     = document.getElementById('scen-' + i);
-    const metaEl   = document.getElementById('scen-meta-' + i);
-    const loadBtn  = document.getElementById('scen-load-' + i);
-    const clearBtn = document.getElementById('scen-clear-' + i);
-    const nameEl   = document.getElementById('scen-name-' + i);
-    if (!card) continue;
-    const filled = !!scenarios[i], active = activeScenario === i;
-    card.classList.toggle('filled', filled);
-    card.classList.toggle('active', active);
-    if (metaEl)  metaEl.textContent = filled ? scenarios[i].meta : 'Empty — click Save to capture current state';
-    if (filled && scenarios[i].name === OLD_SCEN_NAMES[i]) scenarios[i].name = SCEN_NAMES[i];
-    if (nameEl && filled) nameEl.value = scenarios[i].name;
-    if (loadBtn)  loadBtn.style.display  = filled && !active ? 'inline-block' : 'none';
-    if (clearBtn) clearBtn.style.display = filled ? 'inline-block' : 'none';
+    const b = document.getElementById('scen-tab-' + i);
+    if (!b) continue;
+    const on = activeScenario === i;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
   }
 }
 
@@ -1877,7 +1788,7 @@ function draw(silent) {
   }
 
   renderTable();
-  renderScenarioCards();
+  renderScenTabs();
   updateBreakEven();
   saveState(silent);
 }
@@ -1917,9 +1828,9 @@ const DRIVE = LifeDrive.create({
   filename: GD_FILENAME,
   status: gdStatus,
   busy: gdSetBusy,
-  payload: () => ({
+  payload: () => (syncActiveTab(), {
       version: 1, appName: 'FIRE Sim', savedAt: new Date().toISOString(),
-      S: { ...S }, colChecks: getColChecks(), scenarios, activeScenario
+      S: { ...S }, colChecks: getColChecks(), scenarios, activeScenario, tabs: 1
     }),
   apply: payload => {
       if (!payload.S) throw new Error('Invalid file format');
@@ -1927,8 +1838,7 @@ const DRIVE = LifeDrive.create({
       migrateState(payload.S);
       Object.keys(payload.S).forEach(k => { S[k] = payload.S[k]; if (!(k in LIM)) LIM[k] = [0, 1e9]; });
       applyColChecks(payload.colChecks);
-      if (payload.scenarios) payload.scenarios.forEach((s, i) => { if (s?.snap?.S) migrateState(s.snap.S); scenarios[i] = s || null; });
-      if (payload.activeScenario !== undefined) activeScenario = payload.activeScenario;
+      loadTabs(payload);
       saveState();
       draw();
     },
@@ -2136,6 +2046,7 @@ document.addEventListener('contextmenu', e => { if (e.target.closest?.('.stepper
 ═══════════════════════════════════════════════ */
 ensureAllP2();
 loadState();
+if (!scenarios.every(Boolean)) loadTabs({});   // first visit on this device: three tabs with the defaults
 initPhone();
 draw(true);       // first render with fallback rate (instant)
 fetchCopEurRate(); // async: updates rate + redraws when ready
