@@ -1,0 +1,63 @@
+# Runs the full test suite (tests/run.py) on every push.
+# Flow: changes go to `dev` first; they are fast-forwarded to `main` (= published by
+# GitHub Pages) only when this check is green. Runs on `main` too, so edits made
+# directly on main (e.g. on github.com) still get checked and a failure is emailed.
+name: Tests
+
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Europe/Paris               # same day boundaries as the owner's devices
+  PLAYWRIGHT_VERSION: '1.63.0'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Playwright
+        run: pip install "playwright==${PLAYWRIGHT_VERSION}"
+
+      - name: Cache Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Install Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: python -m playwright install --with-deps chromium
+
+      - name: Install Chromium system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: python -m playwright install-deps chromium
+
+      - name: Cache Chart.js / Leaflet
+        uses: actions/cache@v4
+        with:
+          path: tests/.cache
+          key: test-deps-${{ hashFiles('tests/run.py') }}
+
+      - name: Run tests
+        run: python tests/run.py

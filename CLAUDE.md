@@ -24,7 +24,11 @@ This repo is published as-is by GitHub Pages: **everything committed is public**
 1. `git pull` before every change (the owner may edit on GitHub or other devices).
 2. Edit with exact-match replacements; assert each match is unique.
 3. Test (below). Compare against `git show HEAD:<file>` when the change must not alter results.
-4. Commit with a descriptive message and push to `main`. Pages deploys in ~1 min; tell the owner to hard-reload (Ctrl/Cmd+Shift+R).
+4. Commit with a descriptive message and push to **`dev`**, never straight to `main` (`main` is what Pages publishes). Start `dev` from the current `main`: `git push -f origin HEAD:dev`.
+5. Wait for the **Tests** check (`.github/workflows/ci.yml`, ~5 min) on that commit: `gh api repos/Estebandido-cyber/estebandido-cyber.github.io/commits/<sha>/check-runs` (job logs: `gh api …/actions/jobs/<id>/logs`).
+   - Green → fast-forward main: `git push origin HEAD:main` (if rejected, `main` moved: pull/rebase, push to `dev` again, wait again). Pages deploys in ~1 min; tell the owner to hard-reload (Ctrl/Cmd+Shift+R).
+   - Red → read the log, fix, push to `dev` again. Nothing reaches `main` until green. A known-flaky failure may be re-run once; say so to the owner.
+   The owner does nothing in this flow. CI also runs on `main` as an alarm for edits made directly on github.com.
 
 ## Testing
 **Run `python3 tests/run.py` before every push — it must end with `ALL PASSED`.** (~1 min; `python3 tests/run.py xpenses` runs a subset.)
