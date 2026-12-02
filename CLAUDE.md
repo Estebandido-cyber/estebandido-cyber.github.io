@@ -23,15 +23,15 @@ This repo is published as-is by GitHub Pages: **everything committed is public**
 ## Workflow
 1. `git pull` before every change (the owner may edit on GitHub or other devices).
 2. Edit with exact-match replacements; assert each match is unique.
-3. Test (below). Compare against `git show HEAD:<file>` when the change must not alter results.
-4. Commit with a descriptive message and push to **`dev`**, never straight to `main` (`main` is what Pages publishes). Start `dev` from the current `main`: `git push -f origin HEAD:dev`.
+3. Test locally — quick subset only, the full suite runs once, in CI: `python3 tests/run.py <filter>` for the widget you touched (filters: `fire`, `xpenses` = Calculator, `xpenser` = Tracker, `bici`, `kals`, `workout`, `hub`, `lukas`) and `python3 tests/run.py pages_load` (catches a page whose script no longer runs). Widgets without a filter (Week Plan, Notes, FIRE Strat) → `pages_load` only. Run the full suite locally only to debug a CI failure. Compare against `git show HEAD:<file>` when the change must not alter results.
+4. **Docs-only commits** (only `*.md` files changed) go straight to `main`: no CI needed, and `ci.yml` ignores them. **Everything else**: commit with a descriptive message and push to **`dev`**, never straight to `main` (`main` is what Pages publishes). Start `dev` from the current `main`: `git push -f origin HEAD:dev`.
 5. Wait for the **Tests** check (`.github/workflows/ci.yml`, ~5 min) on that commit: `gh api repos/Estebandido-cyber/estebandido-cyber.github.io/commits/<sha>/check-runs` (job logs: `gh api …/actions/jobs/<id>/logs`).
    - Green → fast-forward main: `git push origin HEAD:main` (if rejected, `main` moved: pull/rebase, push to `dev` again, wait again). Pages deploys in ~1 min; tell the owner to hard-reload (Ctrl/Cmd+Shift+R).
    - Red → read the log, fix, push to `dev` again. Nothing reaches `main` until green. A known-flaky failure may be re-run once; say so to the owner.
    The owner does nothing in this flow. CI also runs on `main` as an alarm for edits made directly on github.com.
 
 ## Testing
-**Run `python3 tests/run.py` before every push — it must end with `ALL PASSED`.** (~1 min; `python3 tests/run.py xpenses` runs a subset.)
+**The full suite (`python3 tests/run.py`, ~4 min, must end with `ALL PASSED`) runs in CI on every code push** — that is the gate. Locally run only the subset from Workflow step 3; don't run the full suite twice.
 - `tests/run.py`: Playwright checks (all pages load, cloud sync per widget, wrong key, Drive backup, offline edits, service worker, Xpenses and FIRE calculation rules). `tests/worker.test.mjs`: Worker unit tests.
 - Network is fully mocked by one catch-all route; the real Worker/Google/CDNs are never contacted. Chart.js and Leaflet are fetched once into `tests/.cache` (gitignored), in one npm install (`cache_deps()`): separate `--no-save` installs prune each other.
 - Tests use their own inputs and check rules, not defaults or labels. Adding/renaming rows or changing defaults needs no test change; changing how money is calculated does — update the rule in the same commit and say so in the commit message.

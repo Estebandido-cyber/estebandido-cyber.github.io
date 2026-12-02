@@ -7,6 +7,7 @@ name: Tests
 on:
   push:
     branches: [dev, main]
+    paths-ignore: ['**.md']     # docs-only commits go straight to main without tests
   workflow_dispatch:
 
 permissions:
