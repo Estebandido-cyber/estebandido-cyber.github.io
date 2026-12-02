@@ -31,6 +31,8 @@ After step 3, send phone/tablet/desktop screenshots for approval before continui
 ## Ideas parked (not agreed, not scheduled)
 - **Discovery widget** (split out of Bici on 2026-11-10): plan a route (Komoot GPX), preview the squares it would unlock, points to visit from French Wikipedia geosearch (thumbnail, extract, link) or pasted from Claude, checklist while riding. Built once in `bici.html` (commits cc577e3…7449e55) and removed because Bici is for free riding; reuse that code if this comes back.
 
+- **Restore screen** (2026-12-02): the Worker already keeps daily backups (`bak:<key>:<date>`, 30 days, `GET /backups/<key>[/<date>]`) but nothing in the UI uses them, so restoring today is manual. Idea: a Hub screen to pick widget → date → preview → restore (writes the backup back through the normal save path). Touches sync: analyze before building.
+
 ## Devices to design and test for (exact browser viewports, measured by the owner)
 | Device | Viewport (CSS px) | Notes |
 |---|---|---|
