@@ -1301,6 +1301,51 @@ def fire_tabs_are_independent(b):
     assert opened({'S': {'pea': 3}, 'scenarios': tabs, 'activeScenario': 2})[:5] == [2, 3, 1, 2, 3]
 
 @test
+def fire_monte_carlo(b):
+    # Monte Carlo (Dec 2026): 1.000 futures through the same simulate(), random yearly returns, fixed seed
+    with Server() as srv:
+        ctx = new_context(b, FakeWorker())
+        pg, errs = open_page(ctx, srv.base + 'FIRE_SIM.html'); wait_until(pg, lambda: pg.evaluate('cloudReady')); pg.wait_for_timeout(200)
+        ev = pg.evaluate
+        ev("Object.assign(S, {pea:120, cto:60, liv:30, cash:20, startAge:48, spend2:2100, cop1:200, 'cop1-r':6, 'cop-depr':2}); document.getElementById('cb-cop1').checked = true; draw(true)")
+        # Neutral shocks = the fixed-return projection, rule for rule
+        neutral = "{ eq: Array(HORIZON).fill(1), av: Array(HORIZON).fill(1), fondo: Array(HORIZON).fill(1), fx: Array(HORIZON).fill(1), infl: Array(HORIZON).fill(0) }"
+        same = ev(f"""(() => {{ const a = simulate(null, {neutral}), b = simulate();
+            const close = (x, y) => Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y));
+            return a.lastsUntil === b.lastsUntil && a.earlyYears.length === b.earlyYears.length
+                && a.rows.every((r, i) => close(r.total, b.rows[i].total) && close(r.spend, b.rows[i].spend) && close(r.taxPaid, b.rows[i].taxPaid)); }})()""")
+        assert same, 'neutral shocks must match the projection'
+        # No volatility: every future is the fixed-return one
+        ev("['eq','av','fondo','fx','infl'].forEach(k => S['mc-' + k] = 0)")
+        m = ev("runMonteCarlo()"); det = ev("simulate().lastsUntil")
+        exp = 1 if det is None or det > m['target'] else 0
+        assert m['success'] == exp and m['p50'] == m['p10'] and (det is None or m['p50'] == det), (m, det)
+        # Shocks move the result the right way (stocks, Fondo, peso, inflation)
+        late = lambda sh: ev(f"(() => {{ const sh = {neutral}; {sh}; const l = simulate(null, sh).lastsUntil; return l === null ? 999 : l; }})()")
+        base = late('')
+        assert late("sh.eq = sh.eq.map(() => 0.85)") < base < late("sh.eq = sh.eq.map(() => 1.1)"), 'stock shocks'
+        assert late("sh.infl = sh.infl.map(() => 0.02)") < base, 'higher inflation must shorten the money'
+        fondo = lambda sh: ev(f"(() => {{ const sh = {neutral}; {sh}; return simulate(null, sh).hist.col.cop1[5]; }})()")
+        assert fondo("sh.fondo = sh.fondo.map(() => 0.9)") < fondo('') < fondo("sh.fondo = sh.fondo.map(() => 1.1)"), 'Fondo shocks'
+        assert fondo("sh.fx = sh.fx.map(() => 1.1)") < fondo(''), 'a weaker peso lowers the Fondo in euros'
+        # Real volatility: a spread, same seed = same result, success follows the target age
+        ev("Object.assign(S, {'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1, 'mc-target':80})")
+        a, a2 = ev("runMonteCarlo()"), ev("runMonteCarlo()")
+        assert a == a2 and a['p10'] < a['p50'] and 0 < a['success'] < 1, a
+        assert ev("(S['mc-target'] = 70, runMonteCarlo().success)") >= a['success'] >= ev("(S['mc-target'] = 89, runMonteCarlo().success)")
+        # Settings are shared by the tabs; figures stay per tab
+        ev("S['mc-target'] = 75; S.pea = 111; draw(true)")
+        pg.click('#scen-tab-1'); pg.wait_for_timeout(100)
+        assert ev("[S['mc-target'], S.pea !== 111]") == [75, True], 'mc settings must be shared, figures per tab'
+        ev("step('mc-eq', 2)"); pg.click('#scen-tab-0'); pg.wait_for_timeout(100)
+        assert ev("[S['mc-eq'], S.pea]") == [18, 111]
+        # Panel shows the result
+        assert wait_until(pg, lambda: '%' in (ev("document.getElementById('mc-success')?.textContent") or ''))
+        assert ev("migrateState({})['mc-target']") == 80
+        assert not errs, errs
+        ctx.close()
+
+@test
 def fire_type_and_hold(b):
     ctx = new_context(b, FakeWorker())
     pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(600)

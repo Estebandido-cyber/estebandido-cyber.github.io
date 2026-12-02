@@ -329,6 +329,16 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
 .be-result-delta.ok   { color: var(--color-text-success); }
 .be-result-delta.near { color: var(--color-text-warning); }
 .be-result-delta.low  { color: var(--color-text-danger); }
+.mc-panel { border-radius: var(--radius-lg); border: 1px solid var(--color-border-secondary); background: var(--color-bg-secondary); padding: 12px 14px; margin: 0 0 14px; }
+.mc-panel .be-title { color: var(--color-text-secondary); }
+.mc-panel.mc-busy .be-results { opacity: .55; }
+.mc-set { margin-top: 10px; font-size: 12px; color: var(--color-text-secondary); }
+.mc-set summary { cursor: pointer; font-weight: 600; }
+.mc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); column-gap: 18px; margin-top: 4px; }
+.mc-grid .row { justify-content: space-between; margin: 5px 0; }
+.mc-grid .row label { min-width: 0; }
+.mc-note { font-size: 10px; color: var(--color-text-tertiary); margin: 6px 0 0; }
+@media (max-width: 640px) { .mc-panel .be-results { grid-template-columns: 1fr 1fr; } }
 
 /* ═══════════════════════════════════════════════
    CHART & TABLE
@@ -869,6 +879,24 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
     <p style="font-size:10px;color:var(--color-text-tertiary);margin:8px 0 0">Uniform monthly side income needed in Phase 2 to reach each target age, all else equal. Delta = difference vs your current Phase 2 avg side income.</p>
   </div>
 
+  <!-- MONTE CARLO PANEL -->
+  <div class="mc-panel" id="mc-panel">
+    <p class="be-title">🎲 Monte Carlo — 1.000 random futures</p>
+    <div class="be-results" id="mc-results"></div>
+    <details class="mc-set">
+      <summary>Assumptions · shared by all tabs</summary>
+      <div class="mc-grid">
+        <div class="row"><label>Target age</label><div class="stepper"><button onclick="step('mc-target',-1)">−</button><span class="sval" id="mc-target-v">Age 80</span><button onclick="step('mc-target',1)">+</button></div></div>
+        <div class="row"><label>Stocks volatility</label><div class="stepper"><button onclick="step('mc-eq',-1)">−</button><span class="sval" id="mc-eq-v">16%</span><button onclick="step('mc-eq',1)">+</button></div></div>
+        <div class="row"><label>AV volatility</label><div class="stepper"><button onclick="step('mc-av',-0.5)">−</button><span class="sval" id="mc-av-v">4%</span><button onclick="step('mc-av',0.5)">+</button></div></div>
+        <div class="row"><label>Fondo volatility (COP)</label><div class="stepper"><button onclick="step('mc-fondo',-1)">−</button><span class="sval" id="mc-fondo-v">8%</span><button onclick="step('mc-fondo',1)">+</button></div></div>
+        <div class="row"><label>Peso vs euro volatility</label><div class="stepper"><button onclick="step('mc-fx',-1)">−</button><span class="sval" id="mc-fx-v">10%</span><button onclick="step('mc-fx',1)">+</button></div></div>
+        <div class="row"><label>Inflation volatility</label><div class="stepper"><button onclick="step('mc-infl',-0.25)">−</button><span class="sval" id="mc-infl-v">1%</span><button onclick="step('mc-infl',0.25)">+</button></div></div>
+      </div>
+      <p class="mc-note">Each future runs the same projection with random yearly returns: your returns are the typical year, volatility is how much one year swings (1 σ). Stocks = PEA, PEE, CTO and PER together. Livrets, cash, apartment and Edo's loan are not randomised. Fixed seed: same figures → same result.</p>
+    </details>
+  </div>
+
   <!-- CHART -->
   <div class="legend-row" id="chart-legend"></div>
   <div style="position:relative;width:100%;height:300px;margin-top:4px"><canvas id="chart"></canvas></div>
@@ -922,6 +950,7 @@ const S = {
   'cto-sync':0,
   liv:37, 'liv-r':1.75, cash:30,
   cop1:130, 'cop1-r':5, cop2:300, 'cop2-r':3, cop3:150, 'cop3-r':2, cop4:30, 'cop4-r':0, 'cop1-edo':450, 'cop1-edo-age':60,
+  'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1,
   salary:2700, are2:2450, areM:18, areDelay:0, lock:3, infl:2, startAge:46, pensionAge:64,
   'pea-basis':100, 'cto-basis':45, per:0, 'per-r':5, 'cop-depr':0,
   pee:95, 'pee-basis':60,
@@ -933,6 +962,7 @@ const LIM = {
   cto:[0,200], liv:[0,40], 'liv-r':[0,5], cash:[0,100],
   cop1:[10,500], 'cop1-r':[0,15], cop2:[10,1000], 'cop2-r':[0,15],
   cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[0,5], 'cop1-edo':[0,2000], 'cop1-edo-age':[46,90],
+  'mc-target':[60,95], 'mc-eq':[0,40], 'mc-av':[0,20], 'mc-fondo':[0,30], 'mc-fx':[0,30], 'mc-infl':[0,5],
   salary:[0,8000], are2:[0,8000], areM:[0,24], areDelay:[0,6], lock:[0,10], infl:[0,6], startAge:[46,52], pensionAge:[62,67],
   'pea-basis':[0,200], 'cto-basis':[0,200], per:[0,200], 'per-r':[0,10], 'cop-depr':[0,10],
   pee:[0,200], 'pee-basis':[0,200],
@@ -995,6 +1025,9 @@ function migrateState(src) {
   // Edo's interest added Dec 2026 (owner's values, not results-neutral): 450K COP/month into the Fondo
   // until 60, and the loan itself stops growing (its interest is that monthly payment)
   if (src['cop1-edo'] === undefined) { src['cop1-edo'] = 450; src['cop1-edo-age'] = 60; src['cop4-r'] = 0; }
+  // Monte Carlo settings (Dec 2026): display only, results unchanged
+  const MC_DEF = { 'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1 };
+  Object.keys(MC_DEF).forEach(k => { if (src[k] === undefined) src[k] = MC_DEF[k]; });
   return src;
 }
 function migrateReturns(src) {
@@ -1152,6 +1185,9 @@ function applySnapshot(snap) {
 function syncActiveTab() {
   if (![0, 1, 2].includes(activeScenario)) activeScenario = 0;
   scenarios[activeScenario] = { name: TAB_NAMES[activeScenario], snap: captureSnapshot() };
+  // Monte Carlo settings are shared by the three tabs: the active tab's values go to all of them
+  const shared = Object.keys(S).filter(k => k.startsWith('mc-'));
+  scenarios.forEach(t => { if (t?.snap?.S) shared.forEach(k => { t.snap.S[k] = S[k]; }); });
 }
 // Load the tabs of a saved payload (local, cloud or Drive). Tab saves have `tabs: 1` (or, when re-saved by a
 // page still on the old code, three snapshots without the old `meta`). Older Save/Load scenario saves:
@@ -1216,8 +1252,11 @@ function areInYear(y) {
 // If Cash + Livrets (+ ticked 🇨🇴) run out while PEA/AV/CTO are locked, the lock is broken for what is
 // missing (drawn early, flagged) — spending is never dropped. lastsUntil = first age whose spending could
 // not be fully paid because the capital is gone; null = lasts the horizon.
-function simulate(p2Side = null) {
+// mc (Monte Carlo only): per-year shocks { eq, av, fondo, fx: return multipliers; infl: added to inflation }.
+// Without mc the projection is the fixed-return one, unchanged.
+function simulate(p2Side = null, mc = null) {
   const sa = S.startAge, infl = S.infl/100, lockYrs = S.lock;
+  let idxC = 1, fxC = 1;   // mc: cumulative inflation index and peso level
   const avR = S['av-r']/100, livR = S['liv-r']/100, perR = S['per-r']/100, copDepr = S['cop-depr']/100;
   let bPea=S.pea*1000, bAv=S.av*1000, bCto=S.cto*1000, bLiv=S.liv*1000, bCash=S.cash*1000, bPer=S.per*1000;
   let bPee=S.pee*1000;   // PEE: balance at departure, no contributions, not locked
@@ -1249,20 +1288,22 @@ function simulate(p2Side = null) {
     if (age === Math.max(sa, S['cop1-edo-age']) && col.cop1.active && col.cop4.active) {
       col.cop1.bal += col.cop4.bal; col.cop1.basis += col.cop4.basis; col.cop4.bal = 0; col.cop4.basis = 0;
     }
-    const idx       = Math.pow(1+infl, y);
+    const idx       = mc ? idxC : Math.pow(1+infl, y);
+    const fxY       = mc ? (1+copDepr) * mc.fx[y] : 1+copDepr;   // this year's peso depreciation factor
     const inflSpend = spend * idx;
     const chomage   = areInYear(y);
     // Withdrawals happen through the year: modelled as one mid-year draw between two half-years of growth.
     // 🇨🇴 growth in EUR = COP return minus the peso's depreciation against the euro.
-    const gPea = Math.sqrt(1+rateFor('pea',y)), gAv = Math.sqrt(1+avR), gCto = Math.sqrt(1+rateFor('cto',y)), gLiv = Math.sqrt(1+livR), gPer = Math.sqrt(1+perR);
+    const eq = mc ? mc.eq[y] : 1;   // one stock-market shock for PEA, PEE, CTO and PER
+    const gPea = Math.sqrt((1+rateFor('pea',y))*eq), gAv = Math.sqrt((1+avR)*(mc ? mc.av[y] : 1)), gCto = Math.sqrt((1+rateFor('cto',y))*eq), gLiv = Math.sqrt(1+livR), gPer = Math.sqrt((1+perR)*eq);
     const halfYear = () => {
       bPea*=gPea; bPee*=gPea; bAv*=gAv; bCto*=gCto; bLiv*=gLiv; bPer*=gPer;   // PEE: same equity return as the PEA
-      COL_ENTRIES.forEach(e => { if (col[e.id].active) col[e.id].bal *= Math.sqrt((1+col[e.id].rD) / (1+copDepr)); });
+      COL_ENTRIES.forEach(e => { if (col[e.id].active) col[e.id].bal *= Math.sqrt((1+col[e.id].rD) * (mc && e.id === 'cop1' ? mc.fondo[y] : 1) / fxY); });
     };
     halfYear();
     // Edo's interest: fixed in COP (not indexed), paid monthly into the Fondo — one mid-year sum at mid-year rate
     if (col.cop1.active && age < S['cop1-edo-age']) {
-      const edo = 12 * S['cop1-edo'] * 1000 / (COP_EUR * Math.pow(1+copDepr, y+0.5));
+      const edo = 12 * S['cop1-edo'] * 1000 / (COP_EUR * (mc ? fxC * Math.sqrt(fxY) : Math.pow(1+copDepr, y+0.5)));
       col.cop1.bal += edo; col.cop1.basis += edo;
     }
 
@@ -1340,9 +1381,69 @@ function simulate(p2Side = null) {
     COL_ENTRIES.forEach(e => { hist.col[e.id].push(col[e.id].active ? Math.round(col[e.id].bal/1000) : null); });
     rows.push({ year:y+1, age, phase, locked, inflow, spend:inflSpend*12, taxPaid:yearTaxPaid, net:netCash-yearTaxPaid,
                 shortfall, early, sources, unlocks, total:Math.max(0,totalAfter), initTotal });
+    if (mc) { idxC *= 1 + infl + mc.infl[y]; fxC *= fxY; }
   }
   const cand = [firstShortAge, depleteAge].filter(a => a !== null);
   return { rows, hist, shortYears, earlyYears, atLock, initTotal, depleteAge, lastsUntil: cand.length ? Math.min(...cand) : null };
+}
+
+/* ═══════════════════════════════════════════════
+   MONTE CARLO — MC_N futures through the same simulate(), with random yearly returns.
+   Your returns are the typical (median) year: factor = exp(σ·z). One stock shock per year for PEA, PEE, CTO and
+   PER; separate AV, Fondo (COP), peso and inflation shocks. Fixed seed, so the same figures give the same result
+   and every tab is measured on the same futures. Success = lastsUntil null or > target (break-even's rule).
+═══════════════════════════════════════════════ */
+const MC_N = 1000, MC_SEED = 20261202;
+let MC_Z = null;
+function mcZ() {   // standard normals, generated once: MC_N × HORIZON × 5
+  if (MC_Z) return MC_Z;
+  let s = MC_SEED >>> 0;
+  const r = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  MC_Z = new Float64Array(MC_N * HORIZON * 5);
+  for (let i = 0; i < MC_Z.length; i++) { let u = 0; while (!u) u = r(); MC_Z[i] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+  return MC_Z;
+}
+function mcShocks(i) {
+  const z = mcZ(), o = i * HORIZON * 5, v = k => S['mc-' + k] / 100;
+  const sh = { eq: [], av: [], fondo: [], fx: [], infl: [] };
+  for (let y = 0; y < HORIZON; y++) {
+    const b = o + y * 5;
+    sh.eq.push(Math.exp(v('eq') * z[b])); sh.av.push(Math.exp(v('av') * z[b+1])); sh.fondo.push(Math.exp(v('fondo') * z[b+2]));
+    sh.fx.push(Math.exp(v('fx') * z[b+3])); sh.infl.push(v('infl') * z[b+4]);
+  }
+  return sh;
+}
+function runMonteCarlo() {
+  const target = S['mc-target'], lasts = [];
+  let ok = 0, early = 0;
+  for (let i = 0; i < MC_N; i++) {
+    const r = simulate(null, mcShocks(i)), l = r.lastsUntil;
+    lasts.push(l === null ? Infinity : l);
+    if (l === null || l > target) ok++;
+    if (r.earlyYears.length) early++;
+  }
+  lasts.sort((a, b) => a - b);
+  const q = p => lasts[Math.floor(p * (MC_N - 1))];
+  return { success: ok / MC_N, p10: q(0.1), p50: q(0.5), early: early / MC_N, target, end: S.startAge + HORIZON - 1 };
+}
+let mcTimer = null, mcLast = null;
+function scheduleMonteCarlo() {   // 1.000 runs: wait until the steppers settle
+  clearTimeout(mcTimer);
+  document.getElementById('mc-panel').classList.add('mc-busy');
+  mcTimer = setTimeout(() => { mcTimer = null; mcLast = runMonteCarlo(); renderMonteCarlo(mcLast); }, 350);
+}
+function renderMonteCarlo(m) {
+  const pc = Math.round(m.success * 100), cls = pc >= 85 ? 'ok' : pc >= 70 ? 'near' : 'low';
+  const ageTxt = a => a === Infinity ? 'Lasts past ' + m.end : 'Runs out at ' + a;
+  const det = simulate().lastsUntil;
+  const card = (c, label, val, sub, delta, dcls) => `<div class="be-result-card ${c}"><p class="be-result-age">${label}</p>
+      <p class="be-result-amount">${val}</p><p class="be-result-sub">${sub}</p>${delta ? `<p class="be-result-delta ${dcls}">${delta}</p>` : ''}</div>`;
+  document.getElementById('mc-results').innerHTML =
+    card('be-' + cls, 'Success to age ' + m.target, `<span id="mc-success">${pc}%</span>`, `of futures last to ${m.target}`, pc >= 85 ? '✓ Comfortable' : pc >= 70 ? 'Some margin' : 'Fragile', cls) +
+    card('', 'Bad case (P10)', ageTxt(m.p10), '1 future in 10 is worse') +
+    card('', 'Median (P50)', ageTxt(m.p50), 'Fixed returns: ' + (det === null ? 'past ' + m.end : det)) +
+    card('', 'Early PEA/AV/CTO', Math.round(m.early * 100) + '%', 'of futures break the lock');
+  document.getElementById('mc-panel').classList.remove('mc-busy');
 }
 
 // Break-even helper: age the capital lasts until with a uniform Phase 2 side income (null = whole horizon)
@@ -1419,6 +1520,8 @@ function fmtLabel(k, v) {
   if (/-(r)$/.test(k) || k === 'infl') return v + '%';
   if (['cop1','cop2','cop3','cop4'].includes(k)) return fmt(v) + 'M';
   if (k === 'cop1-edo') return fmt(v) + 'K';
+  if (k === 'mc-target') return 'Age ' + v;
+  if (k.startsWith('mc-')) return v + '%';
   if (k === 'cop1-edo-age') return 'Age ' + v;
   return fmt(v);
 }
@@ -1825,6 +1928,7 @@ function draw(silent) {
   renderTable();
   renderScenTabs();
   updateBreakEven();
+  scheduleMonteCarlo();
   saveState(silent);
 }
 
