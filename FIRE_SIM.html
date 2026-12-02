@@ -271,6 +271,7 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
 .col-total-eur  { font-size: 13px; color: var(--color-text-secondary); margin: 0 0 10px; }
 
 /* Projection grids */
+.edo-note { font-size: 11px; color: var(--color-text-tertiary); margin: 4px 0 2px; }
 .proj-grid, .total-proj-grid  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 6px; }
 .proj-cell, .total-proj-cell  { background: var(--color-bg-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--radius-md); padding: 7px 10px; }
 .proj-cell .py,      .total-proj-cell .tpy  { font-size: 10px; font-weight: 600; color: var(--color-text-warning); margin: 0 0 4px; }
@@ -716,6 +717,9 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
         <div class="col-switch-row"><span class="csl" id="lbl-cop1">Excluded from projection</span><label class="switch"><input type="checkbox" id="cb-cop1" onchange="draw()"><span class="slider-sw"></span></label></div>
         <div class="row"><label>Amount (COP millions)</label><div class="stepper"><button onclick="step('cop1',-5)">−</button><span class="sval" id="cop1-v">130M</span><button onclick="step('cop1',5)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('cop1-r',-0.5)">−</button><span class="sval" id="cop1-r-v">5%</span><button onclick="step('cop1-r',0.5)">+</button></div></div>
+        <div class="row"><label>Edo's interest (COP/month)</label><div class="stepper"><button onclick="step('cop1-edo',-50)">−</button><span class="sval" id="cop1-edo-v">450K</span><button onclick="step('cop1-edo',50)">+</button></div></div>
+        <div class="row"><label>Edo pays until</label><div class="stepper"><button onclick="step('cop1-edo-age',-1)">−</button><span class="sval" id="cop1-edo-age-v">Age 60</span><button onclick="step('cop1-edo-age',1)">+</button></div></div>
+        <p class="edo-note" id="edo-note-fondo"></p>
         <p style="font-size:11px;color:var(--color-text-tertiary);margin:6px 0 4px">Current: <span id="cop1-eur" style="font-weight:500;color:var(--color-text-primary)">—</span></p>
         <div class="proj-grid" id="cop1-proj"></div>
       </div>
@@ -732,6 +736,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
         <div class="col-switch-row"><span class="csl" id="lbl-cop4">Excluded from projection</span><label class="switch"><input type="checkbox" id="cb-cop4" onchange="draw()"><span class="slider-sw"></span></label></div>
         <div class="row"><label>Amount (COP millions)</label><div class="stepper"><button onclick="step('cop4',-5)">−</button><span class="sval" id="cop4-v">30M</span><button onclick="step('cop4',5)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('cop4-r',-0.25)">−</button><span class="sval" id="cop4-r-v">2%</span><button onclick="step('cop4-r',0.25)">+</button></div></div>
+        <p class="edo-note" id="edo-note-edo"></p>
         <p style="font-size:11px;color:var(--color-text-tertiary);margin:6px 0 4px">Current: <span id="cop4-eur" style="font-weight:500;color:var(--color-text-primary)">—</span></p>
         <div class="proj-grid" id="cop4-proj"></div>
       </div>
@@ -916,7 +921,7 @@ const S = {
   'cto-r1':5,'cto-r2':5,'cto-r3':5,'cto-r4':5,'cto-r5':5,'cto-r6':5,'cto-r7':5,'cto-r8':5,'cto-r9':5,
   'cto-sync':0,
   liv:37, 'liv-r':1.75, cash:30,
-  cop1:130, 'cop1-r':5, cop2:300, 'cop2-r':3, cop3:150, 'cop3-r':2, cop4:30, 'cop4-r':2,
+  cop1:130, 'cop1-r':5, cop2:300, 'cop2-r':3, cop3:150, 'cop3-r':2, cop4:30, 'cop4-r':0, 'cop1-edo':450, 'cop1-edo-age':60,
   salary:2700, are2:2450, areM:18, areDelay:0, lock:3, infl:2, startAge:46, pensionAge:64,
   'pea-basis':100, 'cto-basis':45, per:0, 'per-r':5, 'cop-depr':0,
   pee:95, 'pee-basis':60,
@@ -927,7 +932,7 @@ const LIM = {
   pea:[0,200], av:[0,200], 'av-r':[0,10],
   cto:[0,200], liv:[0,40], 'liv-r':[0,5], cash:[0,100],
   cop1:[10,500], 'cop1-r':[0,15], cop2:[10,1000], 'cop2-r':[0,15],
-  cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[1,5],
+  cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[0,5], 'cop1-edo':[0,2000], 'cop1-edo-age':[46,90],
   salary:[0,8000], are2:[0,8000], areM:[0,24], areDelay:[0,6], lock:[0,10], infl:[0,6], startAge:[46,52], pensionAge:[62,67],
   'pea-basis':[0,200], 'cto-basis':[0,200], per:[0,200], 'per-r':[0,10], 'cop-depr':[0,10],
   pee:[0,200], 'pee-basis':[0,200],
@@ -987,6 +992,9 @@ function migrateState(src) {
   // PEE added Nov 2026: saves without it load the default balance (intended — not results-neutral)
   if (src.pee === undefined) src.pee = 95;
   if (src['pee-basis'] === undefined) src['pee-basis'] = 60;
+  // Edo's interest added Dec 2026 (owner's values, not results-neutral): 450K COP/month into the Fondo
+  // until 60, and the loan itself stops growing (its interest is that monthly payment)
+  if (src['cop1-edo'] === undefined) { src['cop1-edo'] = 450; src['cop1-edo-age'] = 60; src['cop4-r'] = 0; }
   return src;
 }
 function migrateReturns(src) {
@@ -1237,6 +1245,10 @@ function simulate(p2Side = null) {
     else if (phase===3) { spend=S.spend2;                 side=S.side2;                         partner=S.partner2; ret=0; }
     else                { spend=S.spend3;                 side=S.side3;                         partner=S.partner3; ret=S.retraite; }
 
+    // Edo repays the loan at 'until' age: the principal (Edo card) joins the Fondo at the start of that year
+    if (age === Math.max(sa, S['cop1-edo-age']) && col.cop1.active && col.cop4.active) {
+      col.cop1.bal += col.cop4.bal; col.cop1.basis += col.cop4.basis; col.cop4.bal = 0; col.cop4.basis = 0;
+    }
     const idx       = Math.pow(1+infl, y);
     const inflSpend = spend * idx;
     const chomage   = areInYear(y);
@@ -1248,6 +1260,11 @@ function simulate(p2Side = null) {
       COL_ENTRIES.forEach(e => { if (col[e.id].active) col[e.id].bal *= Math.sqrt((1+col[e.id].rD) / (1+copDepr)); });
     };
     halfYear();
+    // Edo's interest: fixed in COP (not indexed), paid monthly into the Fondo — one mid-year sum at mid-year rate
+    if (col.cop1.active && age < S['cop1-edo-age']) {
+      const edo = 12 * S['cop1-edo'] * 1000 / (COP_EUR * Math.pow(1+copDepr, y+0.5));
+      col.cop1.bal += edo; col.cop1.basis += edo;
+    }
 
     const inflow     = chomage + (side + partner + ret) * 12 * idx;
     const netCash    = inflow - inflSpend*12;
@@ -1401,6 +1418,8 @@ function fmtLabel(k, v) {
   if (/-r\d$/.test(k)) return (v < 0 ? '−' + Math.abs(v) : v) + '%';
   if (/-(r)$/.test(k) || k === 'infl') return v + '%';
   if (['cop1','cop2','cop3','cop4'].includes(k)) return fmt(v) + 'M';
+  if (k === 'cop1-edo') return fmt(v) + 'K';
+  if (k === 'cop1-edo-age') return 'Age ' + v;
   return fmt(v);
 }
 
@@ -1555,10 +1574,23 @@ function buildPh2UI() {
   }
 }
 
-function buildProjGrid(elId, amtM, rD) {
+// 🇨🇴 asset in COP millions after y years, no withdrawals. Fondo: + Edo's monthly interest (mid-year) while
+// age < 'until', + the Edo loan from that age on; Edo card: 0 once repaid. Same rules as simulate().
+function colCopAt(id, y) {
+  const r = S[id+'-r']/100, sa = S.startAge, kX = Math.max(0, S['cop1-edo-age'] - sa);
+  if (id === 'cop4') return y > kX ? 0 : S.cop4 * Math.pow(1+r, y);
+  let f = S[id] * Math.pow(1+r, y);
+  if (id === 'cop1') {
+    for (let k = 0; k < y && sa + k < S['cop1-edo-age']; k++) f += 12 * S['cop1-edo'] / 1000 * Math.pow(1+r, y-k-0.5);
+    if (kX < y) f += S.cop4 * Math.pow(1+S['cop4-r']/100, kX) * Math.pow(1+r, y-kX);
+  }
+  return f;
+}
+function buildProjGrid(elId, id) {
   const el = document.getElementById(elId); if (!el) return;
   el.innerHTML = [10,20,30].map(y => {
-    const f = amtM * Math.pow(1+rD, y), rate = COP_EUR * Math.pow(1 + S['cop-depr']/100, y);
+    const f = colCopAt(id, y), rate = COP_EUR * Math.pow(1 + S['cop-depr']/100, y);
+    if (id === 'cop4' && f === 0 && S.cop4 > 0) return `<div class="proj-cell"><p class="py">In ${y} yrs</p><p class="pcop">Repaid</p><p class="peur">→ in the Fondo</p></div>`;
     return `<div class="proj-cell"><p class="py">In ${y} yrs</p><p class="pcop">~${fmt(f)}M COP</p><p class="peur">≈ €${fmt((f*1e6)/rate)}</p></div>`;
   }).join('');
 }
@@ -1566,7 +1598,7 @@ function buildProjGrid(elId, amtM, rD) {
 function buildTotalProjGrid(elId, entries) {
   const el = document.getElementById(elId); if (!el) return;
   el.innerHTML = [10,20,30].map(y => {
-    const t = entries.reduce((s,e) => s + e.amtM * Math.pow(1+e.rD, y), 0), rate = COP_EUR * Math.pow(1 + S['cop-depr']/100, y);
+    const t = entries.reduce((s,e) => s + colCopAt(e.id, y), 0), rate = COP_EUR * Math.pow(1 + S['cop-depr']/100, y);
     return `<div class="total-proj-cell"><p class="tpy">In ${y} yrs</p><p class="tpcop">~${fmt(t)}M COP</p><p class="tpeur">≈ €${fmt((t*1e6)/rate)}</p></div>`;
   }).join('');
 }
@@ -1672,8 +1704,11 @@ function draw(silent) {
     if (lbl)  { lbl.textContent = on ? 'Included in projection' : 'Excluded from projection'; lbl.className = 'csl' + (on?' on':''); }
     if (card)   card.classList.toggle('col-active', on);
     document.getElementById(e.id+'-eur').textContent = '≈ €' + fmt((S[e.id]*1e6)/COP_EUR);
-    buildProjGrid(e.id+'-proj', S[e.id], S[e.id+'-r']/100);
+    buildProjGrid(e.id+'-proj', e.id);
   });
+  const edoPct = S.cop4 > 0 ? (S['cop1-edo'] / 1000 / S.cop4 * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : '—';
+  document.getElementById('edo-note-fondo').textContent = `Edo pays ${edoPct}%/month (${fmt(S['cop1-edo'])}K on ${fmt(S.cop4)}M) into the Fondo until ${S['cop1-edo-age']}, then repays the ${fmt(S.cop4)}M into it.`;
+  document.getElementById('edo-note-edo').textContent = `Loan to Edo: his interest goes into the Fondo (${fmt(S['cop1-edo'])}K/month); at ${S['cop1-edo-age']} the ${fmt(S.cop4)}M moves to the Fondo.`;
   document.getElementById('cop-total-cop').textContent  = fmt(totCopNow) + 'M COP';
   document.getElementById('cop-total-eur').textContent  = '≈ €' + fmt(totCopEur) + ' today';
   document.getElementById('col-header-cop').textContent = fmt(totCopNow) + 'M COP';

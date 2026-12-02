@@ -274,22 +274,24 @@ def no_write_when_opening_without_edits(b):
 
 @test
 def stale_device_cannot_overwrite_newer_cloud(b):
-    worker = FakeWorker(); ctx = new_context(b, worker)
-    pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(400)
-    pg.evaluate("S.pea = 50; draw(); cloudSave()")                       # this device syncs PEA 50
-    assert wait_until(pg, lambda: 'fire-sim' in worker.store)
-    newer = json.loads(worker.store['fire-sim']); newer['S']['pea'] = 200
-    worker.store['fire-sim'] = json.dumps(newer)                           # another device saves PEA 200
-    worker.offline = True; pg.reload(); pg.wait_for_timeout(4500)          # open offline, no edits
-    assert pg.evaluate("localStorage.getItem('lifesync_pending_fire-sim')") is None, 'opening offline queued an old copy'
-    worker.offline = False; pg.reload(); pg.wait_for_timeout(4500)
-    assert json.loads(worker.store['fire-sim'])['S']['pea'] == 200, 'older device overwrote newer cloud data'
-    assert pg.evaluate('S.pea') == 200, 'device did not pick up the newer cloud data'
-    worker.offline = True; pg.evaluate("S.pea = 77; draw(); cloudSave()"); pg.wait_for_timeout(500)   # real offline edit
-    worker.offline = False; pg.reload(); pg.wait_for_timeout(4500)
-    assert json.loads(worker.store['fire-sim'])['S']['pea'] == 77, 'a real offline edit was lost'
-    assert not errs, errs
-    ctx.close()
+    # Over http: under file:// Chromium sometimes hides a write made just before a reload (the pending copy)
+    with Server() as srv:
+        worker = FakeWorker(); ctx = new_context(b, worker)
+        pg, errs = open_page(ctx, srv.base + 'FIRE_SIM.html'); pg.wait_for_timeout(400)
+        pg.evaluate("S.pea = 50; draw(); cloudSave()")                       # this device syncs PEA 50
+        assert wait_until(pg, lambda: 'fire-sim' in worker.store)
+        newer = json.loads(worker.store['fire-sim']); newer['S']['pea'] = 200; newer['scenarios'][newer['activeScenario']]['snap']['S']['pea'] = 200
+        worker.store['fire-sim'] = json.dumps(newer)                           # another device saves PEA 200
+        worker.offline = True; pg.reload(); pg.wait_for_timeout(4500)          # open offline, no edits
+        assert pg.evaluate("localStorage.getItem('lifesync_pending_fire-sim')") is None, 'opening offline queued an old copy'
+        worker.offline = False; pg.reload(); pg.wait_for_timeout(4500)
+        assert json.loads(worker.store['fire-sim'])['S']['pea'] == 200, 'older device overwrote newer cloud data'
+        assert pg.evaluate('S.pea') == 200, 'device did not pick up the newer cloud data'
+        worker.offline = True; pg.evaluate("S.pea = 77; draw(); cloudSave()"); pg.wait_for_timeout(500)   # real offline edit
+        worker.offline = False; pg.reload(); pg.wait_for_timeout(4500)
+        assert json.loads(worker.store['fire-sim'])['S']['pea'] == 77, 'a real offline edit was lost'
+        assert not errs, errs
+        ctx.close()
 
 @test
 def drive_backup_save_overwrite_load(b):
@@ -1157,8 +1159,34 @@ def fire_sim_rules(b):
     setup({**base, **zero, 'liv': 100, 'liv-r': 4}, 1000, 0)
     near(ev("() => allRows[0].total"), (100000 * 1.04 ** 0.5 - 12000) * 1.04 ** 0.5, 'mid-year withdrawal')
     # Colombian assets in euros grow by (1 + COP return) / (1 + peso depreciation)
-    setup({**base, **zero, 'liv': 0, 'cop1': 500, 'cop1-r': 5, 'cop-depr': 3}, 0, 0, cols=('cop1',))
+    setup({**base, **zero, 'liv': 0, 'cop1': 500, 'cop1-r': 5, 'cop-depr': 3, 'cop1-edo': 0}, 0, 0, cols=('cop1',))
     near(ev("() => allRows[0].total"), ev("() => 500e6 / COP_EUR") * 1.05 / 1.03, 'peso depreciation')
+    # Edo's interest: fixed COP amount into the Fondo each year while age < 'until' (mid-year, at the mid-year rate);
+    # at that age the Edo loan (flat) moves into the Fondo; nothing when the Fondo is excluded
+    calm = {**base, **zero, 'liv': 0, 'spend2': 0, 'spend3': 0, 'cop1': 100, 'cop1-r': 0, 'cop4': 30, 'cop4-r': 0,
+            'cop1-edo': 600, 'startAge': 46, 'cop1-edo-age': 49}
+    fondo = lambda: ev("() => simulate().hist.col.cop1.map(v => v === null ? null : v * 1000 * COP_EUR / 1e6)")   # COP millions
+    edo   = lambda: ev("() => simulate().hist.col.cop4.map(v => v === null ? null : v * 1000 * COP_EUR / 1e6)")
+    close = lambda a, e, what: abs(a - e) <= 0.5e3 * ev("COP_EUR") / 1e6 or (_ for _ in ()).throw(AssertionError(f'{what}: {a} ≠ {e}'))
+    setup({**calm, 'cop-depr': 0}, 0, 0, cols=('cop1',))
+    f = fondo()
+    for y, e in enumerate([107.2, 114.4, 121.6, 121.6, 121.6]): close(f[y], e, f'Fondo + Edo interest, year {y}')
+    setup({**calm, 'cop-depr': 3}, 0, 0, cols=('cop1',))
+    near(ev("() => allRows[0].total"), ev("() => 107.2e6 / (COP_EUR * 1.03)"), 'Edo interest in euros at the mid-year rate')
+    setup({**calm, 'cop-depr': 0}, 0, 0, cols=('cop1', 'cop4'))
+    f, d = fondo(), edo()
+    close(d[2], 30, 'Edo loan flat until repaid'); close(d[3], 0, 'Edo loan repaid at the until age')
+    close(f[2], 121.6, 'Fondo before repayment'); close(f[3], 151.6, 'Edo loan moves into the Fondo')
+    setup({**calm, 'cop-depr': 0}, 0, 0, cols=('cop4',))
+    assert ev("() => simulate().hist.col.cop1[3]") is None, 'Fondo excluded: no interest anywhere'
+    close(edo()[5], 30, 'Fondo excluded: the loan stays in the Edo card')
+    # The Fondo card's 'in N years' boxes follow the same rules as the projection
+    setup({**calm, 'cop1-r': 5, 'cop-depr': 0}, 0, 0, cols=('cop1', 'cop4'))
+    close(ev("() => colCopAt('cop1', 10)"), fondo()[9], 'Fondo card projection = simulation')
+    assert ev("() => [colCopAt('cop4', 3), colCopAt('cop4', 4)]") == [30, 0]
+    m = ev("() => [migrateState({}), migrateState({ 'cop1-edo': 300, 'cop1-edo-age': 55, 'cop4-r': 2 })]")
+    assert [m[0][k] for k in ('cop1-edo', 'cop1-edo-age', 'cop4-r')] == [450, 60, 0] and m[1]['cop4-r'] == 2 and m[1]['cop1-edo'] == 300, m
+    assert '1,5%/month' in ev("() => (Object.assign(S, { cop4: 30, 'cop1-edo': 450 }), draw(true), document.getElementById('edo-note-fondo').textContent)")
     assert not errs, errs
     ctx.close()
 
@@ -1456,7 +1484,7 @@ def xpenser_exceptional_what_if(b):
     ev("currentYear += 1; currentMonth = new Date().getMonth(); renderMonth();")
     assert pg.is_visible('#exc-boxes')
     # Never saved: localStorage and cloud carry only cat/amt/method
-    ev("saveToStorage()")
+    ev("saveToStorage()"); pg.wait_for_timeout(600)   # saveToStorage writes after a 400 ms debounce
     stored = json.loads(ev("localStorage.getItem('depenses_data_v1')"))
     assert all(set(e) <= {'cat', 'amt', 'method'} for k in (today, other) for e in stored[k]), stored
     # ✕ clears every mark
