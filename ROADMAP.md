@@ -40,4 +40,4 @@ After step 3, send phone/tablet/desktop screenshots for approval before continui
 | **Pixel 8** phone, Android 17, Chrome | **411 × 784** | Daily use. No iPhone. |
 | Desktop | ≥ 1200 px wide | |
 
-Every layout change: screenshot all three (tablet landscape first, plus tablet portrait), light and dark.
+Every layout change: Claude checks tablet landscape + phone screenshots itself (light; dark only when colours change) and does not send them — see CLAUDE.md, Testing.
