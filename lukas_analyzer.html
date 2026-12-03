@@ -196,6 +196,39 @@
     .app { padding: 14px; }
   }
 
+  /* ATH & ZONE (quarterly sell rule) */
+  .ath-panel { margin-bottom: 20px; }
+  .ath-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+  .ath-head .section-title { margin-bottom: 0; }
+  .ath-recalc { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; border-radius: 6px; cursor: pointer; font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+  .ath-recalc:hover { border-color: var(--muted); color: var(--text); }
+  .ath-recalc:disabled { opacity: .4; cursor: not-allowed; }
+  .ath-grid { display: grid; grid-template-columns: 1fr 1.1fr 1.3fr; gap: 12px; }
+  .ath-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+  .ath-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .ath-zone { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #0a0c0f; }
+  .ath-big { font-family: 'Syne', sans-serif; font-size: 24px; font-weight: 700; line-height: 1.15; }
+  .ath-sub { color: var(--muted); font-size: 11px; margin-top: 3px; line-height: 1.5; }
+  .ath-bar { position: relative; height: 8px; background: var(--bg); border-radius: 4px; margin: 10px 0 4px; }
+  .ath-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+  .ath-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--muted); opacity: .7; }
+  .ath-ticks { position: relative; height: 13px; font-size: 9px; color: var(--muted); }
+  .ath-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .ath-monthly { background: transparent; border: none; border-bottom: 1px dashed var(--border); color: var(--text); font-family: 'DM Mono', monospace; font-size: 12px; width: 56px; text-align: right; outline: none; }
+  .ath-monthly:focus { border-color: var(--accent); }
+  .ath-action { font-family: 'Syne', sans-serif; font-size: 17px; font-weight: 700; line-height: 1.3; }
+  .ath-order { color: var(--chart-label); font-size: 11px; margin-top: 6px; }
+  .ath-check { margin-top: 8px; font-size: 11px; color: var(--muted); }
+  .ath-check.today { display: inline-block; color: #0a0c0f; background: var(--accent2); font-weight: 700; padding: 3px 8px; border-radius: 4px; }
+  .ath-info { margin-top: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; color: var(--muted); }
+  .ath-info-row { border: 1px dashed var(--border); border-radius: 6px; padding: 6px 10px; font-size: 11px; min-width: 0; }
+  .ath-info-row b { color: #9aa0ad; font-weight: 500; }
+  .ath-info-ath { display: block; }
+  .ath-info-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #6b7280; margin: 12px 0 0; }
+  @media (max-width: 900px)  { .ath-grid { grid-template-columns: 1fr 1fr; } .ath-grid .ath-box:last-child { grid-column: 1 / -1; } .ath-info { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px)  { .ath-grid { grid-template-columns: 1fr; } .ath-info { grid-template-columns: 1fr; gap: 4px; } .ath-big { font-size: 22px; }
+    .ath-info-ath { display: inline; } .ath-info-ath::before { content: ' · '; } }
+
   /* Horizontal scroll for positions table */
   .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .table-scroll table { min-width: 900px; }
@@ -348,6 +381,20 @@
       <div class="kpi-value" id="kpiSavings">—</div>
       <div class="kpi-sub">Livrets + Cash + Fonds €</div>
     </div>
+  </div>
+
+  <div class="panel ath-panel" id="athPanel">
+    <div class="ath-head">
+      <div class="section-title">Máximo histórico y zona</div>
+      <button class="ath-recalc" id="athRecalcBtn" onclick="recalcAth()" title="Replace the saved ATHs with the maximum of the full daily history">↺ Recalcular ATH</button>
+    </div>
+    <div class="ath-grid">
+      <div class="ath-box" id="athZoneBox"></div>
+      <div class="ath-box" id="athCushionBox"></div>
+      <div class="ath-box" id="athActionBox"></div>
+    </div>
+    <div class="ath-info-tag">Solo información · no cambian la zona ni la acción</div>
+    <div class="ath-info" id="athInfo"></div>
   </div>
 
   <div class="accounts-row" id="accountsRow"></div>
@@ -824,6 +871,7 @@ async function fetchAllPrices() {
   }
   render();
   maybeHubSave();
+  if (athFetchedAt && Date.now() - athFetchedAt > ATH_REFRESH_MS) fetchAth();
 }
 
 function setStatus(s,t) {
@@ -910,6 +958,7 @@ function render() {
   renderBenchmark(rows);
   renderHeatmaps(rows);
   renderTable(allRows, totalValue);
+  renderAthPanel();
 
   // Snapshot for Life Hub tile
   if (pricesOk) pricedSnap = { totalValue, totalGL, totalGLPct };
@@ -1126,6 +1175,194 @@ function setFilter(f,el) { currentFilter=f; document.querySelectorAll('.filter-t
 function sortBy(key) { if(sortKey===key) sortDir*=-1; else{sortKey=key;sortDir=-1;} render(); }
 function updateCash(val) { CASH=parseFloat(val)||0; localStorage.setItem('portfolio_cash',CASH); render(); debouncedCloudSave(); }
 
+// ─── ATH & ZONE (quarterly sell rule) ──────────────────────────────────────
+// The zone comes ONLY from WPEA.PA: last confirmed daily close / all-time high of the daily closes − 1.
+// ATHs come from the Worker's GET /ath (full daily history, confirmed closes only) and are kept in the
+// synced state as { v, d, c, cd, cur }: v/d = ATH and its date (only ever raised, except by "Recalcular"),
+// c/cd = last confirmed close and its date. Intraday quotes never touch any of it.
+const ATH_MAIN = 'WPEA.PA';
+const ATH_INFO = [['DCAM.PA', 'DCAM'], ['VUSA.AS', 'S&P 500 (VUSA)'], ['AAPL', 'Apple'], ['SAP.DE', 'SAP']];
+const ATH_REFRESH_MS = 3600 * 1000;
+const ZONE_COLORS = { HIGH: '#22c55e', DIP: '#f59e0b', BEAR: '#f97316', CRASH: '#ef4444' };
+let ATH = (() => { try { return JSON.parse(localStorage.getItem('lukas_ath')) || {}; } catch { return {}; } })();
+let athResetAt = localStorage.getItem('lukas_ath_reset_at') || '';
+let CUSHION_MONTHLY = parseFloat(localStorage.getItem('lukas_cushion_monthly')) || 2000;
+let athFetchedAt = 0;
+
+// Zone from the drawdown (fraction, e.g. -0.05). Compared at 0.01 % so -5.00 % shown = HIGH.
+function athZone(dd) {
+  const p = Math.round(dd * 10000) / 100;
+  return p >= -5 ? 'HIGH' : p >= -15 ? 'DIP' : p >= -30 ? 'BEAR' : 'CRASH';
+}
+// Thresholds scale with monthly spending (€2.000 → 48k / 24k / 12k, €6k per quarter, €24k per year)
+function cushionLevels(monthly) {
+  return { target: 24 * monthly, min: 12 * monthly, emergency: 6 * monthly, quarter: 3 * monthly, year: 12 * monthly };
+}
+// Suggested action: { sell (€, 0 = nothing), text }
+function cushionAction(zone, cushion, monthly) {
+  const L = cushionLevels(monthly), up = x => Math.ceil(x - 1e-9);
+  if (zone === 'HIGH') return cushion < L.target
+    ? { sell: up(L.target - cushion), text: `Vender ${fmtE(up(L.target - cushion))} para volver a ${fmtE(L.target)}` }
+    : { sell: 0, text: 'Nada que vender' };
+  if (zone === 'DIP') return cushion < L.min
+    ? { sell: up(L.min - cushion), text: `Vender ${fmtE(up(L.min - cushion))} para volver a ${fmtE(L.min)}` }
+    : { sell: 0, text: 'No vender, vivir del colchón' };
+  if (zone === 'BEAR') return cushion < L.emergency
+    ? { sell: L.quarter, text: `Vender ${fmtE(L.quarter)} este trimestre` }
+    : { sell: 0, text: 'No vender' };
+  return cushion < L.emergency
+    ? { sell: L.quarter, text: `Usar BBVA primero, luego vender ${fmtE(L.quarter)}` }
+    : { sell: 0, text: 'No vender' };
+}
+function cushionValue() { return LIVRETS[0].value + LIVRETS[1].value + FONDS_EUROS[0].value; }
+
+// Check days: first Euronext trading day of Jan / Apr / Jul / Oct (dates as 'YYYY-MM-DD', Paris)
+function easterSunday(y) {           // Anonymous Gregorian algorithm
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(Date.UTC(y, month - 1, day));
+}
+const isoDay = dt => dt.toISOString().slice(0, 10);
+function euronextOpen(iso) {
+  const dt = new Date(iso + 'T00:00:00Z'), wd = dt.getUTCDay();
+  if (wd === 0 || wd === 6) return false;
+  const y = dt.getUTCFullYear(), md = iso.slice(5), e = easterSunday(y).getTime();
+  if (['01-01', '05-01', '12-25', '12-26'].includes(md)) return false;
+  return iso !== isoDay(new Date(e - 2 * 86400000)) && iso !== isoDay(new Date(e + 86400000));   // Good Friday, Easter Monday
+}
+function firstTradingDay(y, m) {     // m = 1..12
+  const dt = new Date(Date.UTC(y, m - 1, 1));
+  while (!euronextOpen(isoDay(dt))) dt.setUTCDate(dt.getUTCDate() + 1);
+  return isoDay(dt);
+}
+function nextCheckDay(todayIso) {    // today or later
+  let y = +todayIso.slice(0, 4), m = Math.floor((+todayIso.slice(5, 7) - 1) / 3) * 3 + 1;
+  for (;;) {
+    const d = firstTradingDay(y, m);
+    if (d >= todayIso) return d;
+    m += 3; if (m > 12) { m = 1; y++; }
+  }
+}
+function parisToday() {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date()); }
+  catch { return new Date().toISOString().slice(0, 10); }
+}
+
+// European formatting for this section: €1.234 / €6,62 / −2,34 %
+function fmtE(n, d = 0) {
+  if (n == null || !isFinite(n)) return '—';
+  return (n < 0 ? '−' : '') + '€' + new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Math.abs(n));
+}
+function fmtPrice(n, cur) {
+  if (n == null || !isFinite(n)) return '—';
+  const v = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: n < 20 ? 3 : 2 }).format(n);
+  return cur === 'USD' ? '$' + v : '€' + v;
+}
+function fmtDD(dd) {
+  if (dd == null || !isFinite(dd)) return '—';
+  const p = Math.round(dd * 10000) / 100;
+  return (p < 0 ? '−' : p > 0 ? '+' : '') + Math.abs(p).toFixed(2).replace('.', ',') + ' %';
+}
+function fmtDay(iso) {
+  if (!iso) return '—';
+  return new Date(iso + 'T12:00:00Z').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+function fmtDayLong(iso) {
+  return new Date(iso + 'T12:00:00Z').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+function saveAthLocal() {
+  localStorage.setItem('lukas_ath', JSON.stringify(ATH));
+  localStorage.setItem('lukas_ath_reset_at', athResetAt);
+}
+// Merge a /ath response: ATH only goes up (unless replace), close follows the newest confirmed date
+function applyAth(r, replace) {
+  if (!r || !(r.ath > 0) || !(r.close > 0)) return false;
+  const cur = ATH[r.ticker], next = { ...(cur || {}) };
+  if (replace || !cur || !(r.ath <= cur.v)) { next.v = r.ath; next.d = r.athDate; }
+  if (replace || !cur || !cur.cd || r.closeDate >= cur.cd) { next.c = r.close; next.cd = r.closeDate; }
+  if (r.currency) next.cur = r.currency;
+  if (next.c > next.v) { next.v = next.c; next.d = next.cd; }   // a confirmed close above the ATH is the new ATH
+  const changed = JSON.stringify(next) !== JSON.stringify(cur || null);
+  ATH[r.ticker] = next;
+  return changed;
+}
+async function fetchAthOne(ticker) {
+  try {
+    const res = await LifeSync.request(`/ath?ticker=${encodeURIComponent(ticker)}`, { headers: { 'Accept': 'application/json' } });
+    return res.ok ? await res.json() : null;
+  } catch { return null; }
+}
+async function fetchAth(replace = false) {
+  athFetchedAt = Date.now();
+  const tickers = [ATH_MAIN, ...ATH_INFO.map(x => x[0])];
+  const results = await Promise.all(tickers.map(fetchAthOne));
+  let changed = false, ok = 0;
+  results.forEach(r => { if (r && r.ticker && tickers.includes(r.ticker)) { ok++; if (applyAth(r, replace)) changed = true; } });
+  if (replace && ok) { athResetAt = new Date().toISOString(); changed = true; }
+  if (changed) { saveAthLocal(); debouncedCloudSave(); }
+  renderAthPanel();
+  return ok;
+}
+async function recalcAth() {
+  const btn = document.getElementById('athRecalcBtn');
+  btn.disabled = true;
+  const ok = await fetchAth(true);
+  btn.disabled = false;
+  cfStatus(ok ? `ATH recalculado desde el histórico (${ok}/${1 + ATH_INFO.length})` : 'No se pudo leer el histórico', ok ? 'ok' : 'err');
+}
+function setCushionMonthly(val) {
+  const v = Math.round(parseFloat(val));
+  if (!(v > 0)) { renderAthPanel(); return; }
+  CUSHION_MONTHLY = v;
+  localStorage.setItem('lukas_cushion_monthly', v);
+  renderAthPanel();
+  debouncedCloudSave();
+}
+
+function renderAthPanel() {
+  const zoneBox = document.getElementById('athZoneBox');
+  if (!zoneBox) return;
+  const a = ATH[ATH_MAIN];
+  const dd = a && a.v > 0 && a.c > 0 ? a.c / a.v - 1 : null;
+  const zone = dd == null ? null : athZone(dd);
+  const live = prices[ATH_MAIN] && prices[ATH_MAIN].price;
+  zoneBox.innerHTML = dd == null
+    ? `<div class="ath-label">WPEA · decide la zona</div><div class="ath-sub">${athFetchedAt ? 'Sin histórico todavía (reintento en el próximo refresco)' : 'Cargando histórico…'}</div>`
+    : `<div class="ath-label"><span>WPEA · decide la zona</span><span class="ath-zone" id="athZoneBadge" style="background:${ZONE_COLORS[zone]}">${zone}</span></div>
+       <div class="ath-big" id="athDD" style="color:${ZONE_COLORS[zone]}">${fmtDD(dd)}</div>
+       <div class="ath-sub">Cierre ${fmtPrice(a.c)} (${fmtDay(a.cd)})<br>ATH ${fmtPrice(a.v)} (${fmtDay(a.d)})${live ? `<br>En vivo ${fmtPrice(live)} · solo referencia` : ''}</div>`;
+
+  const c = cushionValue(), L = cushionLevels(CUSHION_MONTHLY);
+  const scale = Math.max(L.target * 1.15, c), pos = x => (Math.min(x, scale) / scale * 100).toFixed(1) + '%';
+  const cColor = c >= L.target ? 'var(--gain)' : c >= L.min ? '#f59e0b' : c >= L.emergency ? '#f97316' : 'var(--loss)';
+  document.getElementById('athCushionBox').innerHTML = `
+    <div class="ath-label"><span>Colchón</span><span>Livrets + AV €</span></div>
+    <div class="ath-big" id="athCushion">${fmtE(c)} <span style="font-size:14px;color:var(--muted)">· ${(c / L.year).toFixed(1).replace('.', ',')} años</span></div>
+    <div class="ath-bar"><div class="ath-bar-fill" style="width:${pos(c)};background:${cColor}"></div>
+      <div class="ath-tick" style="left:${pos(L.emergency)}"></div><div class="ath-tick" style="left:${pos(L.min)}"></div><div class="ath-tick" style="left:${pos(L.target)}"></div></div>
+    <div class="ath-ticks"><span style="left:${pos(L.emergency)}">${fmtE(L.emergency / 1000)}k</span><span style="left:${pos(L.min)}">${fmtE(L.min / 1000)}k</span><span style="left:${pos(L.target)}">${fmtE(L.target / 1000)}k</span></div>
+    <div class="ath-sub">Gasto mensual € <input class="ath-monthly" id="athMonthly" type="number" min="1" step="100" value="${CUSHION_MONTHLY}" onchange="setCushionMonthly(this.value)">
+      · objetivo ${fmtE(L.target)} · mínimo ${fmtE(L.min)} · emergencia ${fmtE(L.emergency)}</div>`;
+
+  const today = parisToday(), next = nextCheckDay(today), isToday = next === today;
+  const act = zone ? cushionAction(zone, c, CUSHION_MONTHLY) : null;
+  document.getElementById('athActionBox').innerHTML = `
+    <div class="ath-label"><span>Acción sugerida</span>${zone ? `<span style="color:${ZONE_COLORS[zone]}">${zone}</span>` : ''}</div>
+    <div class="ath-action" id="athAction">${act ? act.text : '—'}</div>
+    <div class="ath-order">Orden de venta: CTO (Apple → S&amp;P 500) → PEE → PEA</div>
+    ${isToday ? `<div class="ath-check today" id="athCheck">Hoy toca chequeo</div>`
+              : `<div class="ath-check" id="athCheck">Próximo chequeo: ${fmtDayLong(next)} · Solo se actúa en días de chequeo</div>`}`;
+
+  document.getElementById('athInfo').innerHTML = ATH_INFO.map(([t, label]) => {
+    const x = ATH[t];
+    if (!x || !(x.v > 0) || !(x.c > 0)) return `<div class="ath-info-row"><b>${label}</b> · —</div>`;
+    return `<div class="ath-info-row" data-ticker="${t}"><b>${label}</b> · ${fmtDD(x.c / x.v - 1)}<span class="ath-info-ath">ATH ${fmtPrice(x.v, x.cur)} (${fmtDay(x.d)})</span></div>`;
+  }).join('');
+}
+
 // ═══════════════════════════════════════════════════════
 // CLOUDFLARE WORKERS AUTO-SYNC
 // ═══════════════════════════════════════════════════════
@@ -1217,8 +1454,9 @@ render();
 // Then fetch live prices — render() is called once inside fetchAllPrices when done
 fetchAllPrices();
 setInterval(fetchAllPrices, 5*60*1000);
-// Cloud sync: load remote state on startup (will re-render if remote data differs)
-cloudLoad();
+// Cloud sync: load remote state on startup (will re-render if remote data differs).
+// ATHs are fetched after it, so an automatic ATH save never goes out before this device has the cloud copy.
+cloudLoad().then(() => fetchAth());
 
 // ═══════════════════════════════════════════════════════
 // GOOGLE DRIVE SYNC
@@ -1266,7 +1504,25 @@ function getAllWidgetData() {
     fe_value_AV:      FONDS_EUROS[0].value,
     tax_bracket:      parseInt(document.getElementById('taxBracket').value),
     manual_values:    loadManualValues(),
+    ath:              ATH,
+    ath_reset_at:     athResetAt,
+    cushion_monthly:  CUSHION_MONTHLY,
   };
+}
+
+// ATHs from another device / backup: a newer "Recalcular" replaces everything; otherwise keep the higher ATH
+// and the newer close per ticker. Saves only if this device ends up knowing more than the incoming copy.
+function mergeAthState(incoming, incomingReset) {
+  const clean = {};
+  Object.entries(incoming).forEach(([t, x]) => { if (x && x.v > 0 && x.c > 0) clean[t] = x; });
+  if (incomingReset > athResetAt) { ATH = clean; athResetAt = incomingReset; saveAthLocal(); return; }
+  let ahead = incomingReset < athResetAt;
+  Object.entries(clean).forEach(([t, x]) => {
+    applyAth({ ticker: t, ath: x.v, athDate: x.d, close: x.c, closeDate: x.cd, currency: x.cur }, false);
+  });
+  Object.keys(ATH).forEach(t => { if (JSON.stringify(ATH[t]) !== JSON.stringify(clean[t] || null)) ahead = true; });
+  saveAthLocal();
+  if (ahead) debouncedCloudSave();
 }
 
 function restoreAllWidgetData(data, overwrite = true) {
@@ -1279,6 +1535,8 @@ function restoreAllWidgetData(data, overwrite = true) {
   if (data.fe_value_AV      !== undefined) { FONDS_EUROS[0].value = data.fe_value_AV;   localStorage.setItem('fe_value_AV',   data.fe_value_AV); }
   if (data.tax_bracket      !== undefined) { document.getElementById('taxBracket').value = data.tax_bracket; }
   if (data.manual_values    !== undefined) { saveManualValuesToStorage(data.manual_values); }
+  if (data.cushion_monthly  > 0)           { CUSHION_MONTHLY = data.cushion_monthly; localStorage.setItem('lukas_cushion_monthly', CUSHION_MONTHLY); }
+  if (data.ath && typeof data.ath === 'object') mergeAthState(data.ath, data.ath_reset_at || '');
   render();
 }
 </script>

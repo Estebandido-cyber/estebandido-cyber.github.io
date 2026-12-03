@@ -78,7 +78,7 @@ def wait_until(pg, fn, timeout=6.0):
 
 class FakeWorker:
     """Mock of worker/widgets-sync.js: /data/<key>, and /hub built from each save's `hub` (KV metadata)."""
-    def __init__(self): self.store, self.meta, self.log, self.offline, self.max_body = {}, {}, [], False, None
+    def __init__(self): self.store, self.meta, self.log, self.offline, self.max_body, self.ath = {}, {}, [], False, None, {}
     def save_meta(self, k, body):
         try: obj = json.loads(body or '')
         except Exception: obj = None
@@ -104,6 +104,10 @@ class FakeWorker:
                 return route.fulfill(status=200, body='OK', headers=CORS)
             return route.fulfill(status=200, body=self.store.get(k, '{}'), headers=JSONH)
         if path == '/hub': return route.fulfill(status=200, body=json.dumps(self.meta), headers=JSONH)
+        if path == '/ath':                                           # LUKAS: { ticker: /ath response } set by the test
+            t = urllib.parse.parse_qs(urllib.parse.urlparse(rq.url).query).get('ticker', [''])[0]
+            if t in self.ath: return route.fulfill(status=200, body=json.dumps({'ticker': t, **self.ath[t]}), headers=JSONH)
+            return route.fulfill(status=502, body='Upstream', headers=CORS)
         return route.fulfill(status=200, body='{}', headers=JSONH)   # /price etc.
     def posted(self, k): return json.loads(self.store[k]) if k in self.store else None
     def keys(self, method): return {p[6:] for m, p, _ in self.log if m == method and p.startswith('/data/')}
@@ -1605,6 +1609,79 @@ def lukas_hub_saves_on_100_eur_or_daily(b):
     ev("updateCash(12345)")     # manual edit before prices loaded: keeps the last summary, never a partial one
     assert wait_until(pg, lambda: posts() == 3, 6), 'manual edit must save'
     assert worker.posted('lukas-flow')['hub'] == {'v': 1, 'gl': 2, 'glp': 3}, worker.posted('lukas-flow')
+    assert not errs, errs
+    ctx.close()
+
+@test
+def lukas_ath_zone_and_action_rules(b):
+    # Pure rules (own inputs: monthly spend €2.500 → target 60k, min 30k, emergency 15k, quarter 7.5k)
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'lukas_analyzer.html'); ev = pg.evaluate
+    zones = ev("[0, -0.05, -0.0501, -0.15, -0.1501, -0.30, -0.3001, -0.6].map(athZone)")
+    assert zones == ['HIGH', 'HIGH', 'DIP', 'DIP', 'BEAR', 'BEAR', 'CRASH', 'CRASH'], zones
+    act = lambda z, c: ev(f"cushionAction('{z}', {c}, 2500)")
+    a = act('HIGH', 50000);  assert a['sell'] == 10000 and '€10.000' in a['text'] and '€60.000' in a['text'], a
+    a = act('HIGH', 60000);  assert a['sell'] == 0 and a['text'] == 'Nada que vender', a
+    a = act('HIGH', 59999.4); assert a['sell'] == 1, a
+    a = act('DIP', 20000);   assert a['sell'] == 10000 and '€30.000' in a['text'], a
+    a = act('DIP', 30000);   assert a['sell'] == 0 and a['text'] == 'No vender, vivir del colchón', a
+    a = act('BEAR', 14999);  assert a['sell'] == 7500 and 'este trimestre' in a['text'], a
+    a = act('BEAR', 15000);  assert a['sell'] == 0 and a['text'] == 'No vender', a
+    a = act('CRASH', 1000);  assert a['sell'] == 7500 and a['text'].startswith('Usar BBVA primero') and '€7.500' in a['text'], a
+    a = act('CRASH', 15000); assert a['sell'] == 0 and a['text'] == 'No vender', a
+    # Check days: first Euronext trading day of Jan/Apr/Jul/Oct (weekends, 1 Jan, Good Friday, Easter Monday closed)
+    checks = {'2026-12-03': '2027-01-04', '2027-01-04': '2027-01-04', '2027-01-05': '2027-04-01',
+              '2024-03-15': '2024-04-02', '2028-06-20': '2028-07-03', '2028-07-04': '2028-10-02', '2026-03-31': '2026-04-01'}
+    got = {d: ev(f"nextCheckDay('{d}')") for d in checks}
+    assert got == checks, got
+    ctx.close()
+
+    # Widget: ATH from /ath, zone from the confirmed close, cushion = Livret A + LDDS + AV, all synced
+    worker = FakeWorker()
+    worker.store['lukas-flow'] = json.dumps({'livret_value_A': 10000, 'livret_value_LDDS': 5000, 'fe_value_AV': 3000,
+                                             'cushion_monthly': 2500, 'manual_values': {}})
+    worker.ath = {'WPEA.PA': {'currency': 'EUR', 'ath': 10, 'athDate': '2026-01-05', 'close': 9.2, 'closeDate': '2026-12-02'},
+                  'AAPL': {'currency': 'USD', 'ath': 260, 'athDate': '2026-10-01', 'close': 234, 'closeDate': '2026-12-02'}}
+    ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'lukas_analyzer.html'); ev = pg.evaluate
+    txt = lambda i: ev(f"(document.getElementById('{i}')||{{}}).textContent||''")
+    assert wait_until(pg, lambda: txt('athZoneBadge') == 'DIP'), txt('athZoneBox')
+    assert '−8,00 %' in txt('athDD'), txt('athDD')
+    assert '€18.000' in txt('athCushion'), txt('athCushion')                           # 10k + 5k + 3k, cash excluded
+    assert txt('athAction') == 'Vender €12.000 para volver a €30.000', txt('athAction')
+    assert '−10,00 %' in ev("document.querySelector('[data-ticker=AAPL]').textContent"), 'info rows use their own ATH'
+    assert wait_until(pg, lambda: (worker.posted('lukas-flow') or {}).get('ath', {}).get('WPEA.PA', {}).get('v') == 10, 6), worker.posted('lukas-flow')
+    assert worker.posted('lukas-flow')['cushion_monthly'] == 2500
+
+    # The 4 zones and their actions on the page (forced values)
+    for close, zone, action in ((9.6, 'HIGH', 'Vender €42.000 para volver a €60.000'), (9.2, 'DIP', 'Vender €12.000 para volver a €30.000'),
+                                (7.5, 'BEAR', 'No vender'), (6.5, 'CRASH', 'No vender')):
+        ev(f"ATH['WPEA.PA'].c = {close}; renderAthPanel()")
+        assert txt('athZoneBadge') == zone and txt('athAction') == action, (close, txt('athZoneBadge'), txt('athAction'))
+    ev("LIVRETS[0].value = 1000; LIVRETS[1].value = 0; FONDS_EUROS[0].value = 0; ATH['WPEA.PA'].c = 6.5; renderAthPanel()")
+    assert txt('athAction') == 'Usar BBVA primero, luego vender €7.500', txt('athAction')
+    ev("setCushionMonthly(2000)")                                                       # thresholds follow the spend
+    assert txt('athAction') == 'Usar BBVA primero, luego vender €6.000', txt('athAction')
+
+    # ATH only goes up: a lower ATH from the history or another device never lowers it; a higher close raises it
+    ev("ATH['WPEA.PA'] = {v: 10, d: '2026-01-05', c: 9.2, cd: '2026-12-02', cur: 'EUR'}")
+    ev("applyAth({ticker:'WPEA.PA', ath: 9.5, athDate:'2025-01-01', close: 9.3, closeDate:'2026-12-03'})")
+    assert ev("ATH['WPEA.PA']") == {'v': 10, 'd': '2026-01-05', 'c': 9.3, 'cd': '2026-12-03', 'cur': 'EUR'}, ev("ATH['WPEA.PA']")
+    ev("applyAth({ticker:'WPEA.PA', ath: 10, athDate:'2026-01-05', close: 10.4, closeDate:'2026-12-04'})")
+    assert ev("[ATH['WPEA.PA'].v, ATH['WPEA.PA'].d]") == [10.4, '2026-12-04']
+    ev("mergeAthState({'WPEA.PA': {v: 11, d: '2026-12-05', c: 10.9, cd: '2026-12-05'}}, '')")
+    assert ev("ATH['WPEA.PA'].v") == 11, 'higher ATH from another device must be kept'
+    ev("mergeAthState({'WPEA.PA': {v: 9, d: '2025-01-01', c: 8, cd: '2026-11-01'}}, '')")
+    assert ev("[ATH['WPEA.PA'].v, ATH['WPEA.PA'].cd]") == [11, '2026-12-05'], 'older/lower copy must not win'
+
+    # Recalcular: replaces the saved ATH with the history's, and that reset wins on other devices
+    n = len([1 for m, p, _ in worker.log if m == 'POST'])
+    pg.click('#athRecalcBtn')
+    assert wait_until(pg, lambda: ev("ATH['WPEA.PA'].v") == 10 and ev("athResetAt") != '')
+    assert wait_until(pg, lambda: (worker.posted('lukas-flow') or {}).get('ath', {}).get('WPEA.PA', {}).get('v') == 10
+                                  and worker.posted('lukas-flow').get('ath_reset_at'), 6), worker.posted('lukas-flow')
+    ev("mergeAthState({'WPEA.PA': {v: 7, d: '2020-01-01', c: 6, cd: '2026-12-01'}}, '2099-01-01T00:00:00Z')")
+    assert ev("ATH['WPEA.PA'].v") == 7, 'a newer reset from another device replaces the ATHs'
     assert not errs, errs
     ctx.close()
 

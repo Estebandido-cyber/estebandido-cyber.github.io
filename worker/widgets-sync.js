@@ -10,6 +10,9 @@
  *   GET  /data/<key>          → stored JSON ('{}' if empty)
  *   POST /data/<key>          → store body (max 5 MB → 413)
  *   GET  /price?ticker=XXX    → Yahoo Finance chart JSON (used by Lukas)
+ *   GET  /ath?ticker=XXX      → { ticker, currency, ath, athDate, close, closeDate, first, n }
+ *                               all-time high of the daily CLOSES over the full history,
+ *                               confirmed closes only (today's bar is never used)
  *   GET  /backups/<key>       → { key, dates: ['YYYY-MM-DD', …] } newest first
  *   GET  /backups/<key>/<date>→ the backed-up JSON for that day
  *   GET  /hub                 → { <key>: { hub, savedAt } } for every widget (Hub tiles)
@@ -78,6 +81,53 @@ async function backupBeforeWrite(kv, key) {
   await kv.put(bakKey, current, { expirationTtl: BACKUP_DAYS * 86400 });
 }
 
+// ── All-time high from the full daily history (LUKAS "Máximo histórico y zona") ──
+// Only confirmed closes count: bars dated today or later (exchange time) are dropped, so an
+// intraday quote or an after-close market-maker estimate can never become the ATH.
+// Yahoo's `close` is split-adjusted, not dividend-adjusted.
+const ATH_TTL = 6 * 3600;
+function yahooChart(ticker, query) {
+  return fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?${query}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' },
+    cf: { cacheTtl: ATH_TTL, cacheEverything: true },
+  });
+}
+function athFromChart(json, ticker, nowMs = Date.now()) {
+  const res = json && json.chart && json.chart.result && json.chart.result[0];
+  if (!res) return null;
+  const meta = res.meta || {}, ts = res.timestamp || [];
+  const close = (res.indicators && res.indicators.quote && res.indicators.quote[0] && res.indicators.quote[0].close) || [];
+  const off = Number(meta.gmtoffset) || 0;                       // bars start at the session open: an hour of DST drift can't change the date
+  const day = sec => new Date((sec + off) * 1000).toISOString().slice(0, 10);
+  const today = day(Math.floor(nowMs / 1000));
+  let ath = -Infinity, athDate = null, last = null, lastDate = null, first = null, n = 0;
+  for (let i = 0; i < ts.length; i++) {
+    const c = close[i];
+    if (typeof c !== 'number' || !isFinite(c) || c <= 0) continue;
+    const d = day(ts[i]);
+    if (d >= today) continue;                                     // not a confirmed close yet
+    if (!first) first = d;
+    n++;
+    if (c > ath) { ath = c; athDate = d; }
+    last = c; lastDate = d;
+  }
+  if (!n) return null;
+  return { ticker, currency: meta.currency || null, ath, athDate, close: last, closeDate: lastDate, first, n };
+}
+async function athFor(ticker) {
+  let r = await yahooChart(ticker, 'interval=1d&range=max');
+  let json = r.ok ? await r.json() : null;
+  const gran = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta && json.chart.result[0].meta.dataGranularity;
+  if (!r.ok || (gran && gran !== '1d')) {                         // never accept weekly/monthly bars: they hide daily highs
+    const end = Math.floor(Date.now() / 86400000 + 1) * 86400;   // day-rounded so the edge cache still works
+    r = await yahooChart(ticker, `interval=1d&period1=0&period2=${end}`);
+    json = r.ok ? await r.json() : null;
+  }
+  if (!json) return { status: r.status === 404 ? 404 : 502, body: 'Upstream ' + r.status };
+  const out = athFromChart(json, ticker);
+  return out ? { status: 200, body: JSON.stringify(out) } : { status: 502, body: 'No daily closes' };
+}
+
 function cors() {
   return {
     'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -121,6 +171,22 @@ export default {
         status: r.status,
         headers: { ...CORS, 'Content-Type': 'application/json' },
       });
+    }
+
+    // ── All-time high (daily closes, full history) for Lukas ──
+    if (url.pathname === '/ath') {
+      const ticker = url.searchParams.get('ticker') || '';
+      if (!TICKER_RE.test(ticker)) return new Response('Bad ticker', { status: 400, headers: CORS });
+      const cache = typeof caches !== 'undefined' ? caches.default : null;
+      const cacheKey = new Request(`https://ath.cache/${encodeURIComponent(ticker)}/${today()}`);   // a new day always recomputes
+      const hit = cache && await cache.match(cacheKey);
+      if (hit) return new Response(await hit.text(), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+      let out;
+      try { out = await athFor(ticker); } catch (e) { out = { status: 502, body: 'Upstream error' }; }
+      if (out.status === 200 && cache) {
+        await cache.put(cacheKey, new Response(out.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ATH_TTL}` } }));
+      }
+      return new Response(out.body, { status: out.status, headers: { ...CORS, 'Content-Type': out.status === 200 ? 'application/json' : 'text/plain' } });
     }
 
     // ── Hub summaries ──

@@ -117,4 +117,55 @@ await t('price proxy: ticker validated', async () => {
   assert.equal((await call(env, 'GET', '/price?ticker=%3Cscript%3E')).status, 400);
 });
 
+// Synthetic Yahoo chart: bars at 09:00 Paris (08:00Z, gmtoffset 3600)
+const bar = d => Math.floor(new RealDate(d + 'T08:00:00Z').getTime() / 1000);
+const chart = (rows, meta = {}) => JSON.stringify({ chart: { result: [{
+  meta: { currency: 'EUR', gmtoffset: 3600, dataGranularity: '1d', ...meta },
+  timestamp: rows.map(r => bar(r[0])), indicators: { quote: [{ close: rows.map(r => r[1]) }] } }] } });
+async function withFetch(responder, fn) {
+  const real = globalThis.fetch, urls = [];
+  globalThis.fetch = async (u) => { urls.push(String(u)); const [status, body] = responder(String(u)); return new Response(body, { status }); };
+  try { await fn(urls); } finally { globalThis.fetch = real; }
+}
+
+await t('ath: max of confirmed daily closes; today, nulls and zeros ignored', async () => {
+  const { env } = makeEnv();
+  setDay('2026-12-03');
+  const rows = [['2024-01-02', 5.1], ['2025-02-19', 6.9], ['2025-03-01', null], ['2025-04-07', 0],
+                ['2026-11-28', 6.5], ['2026-12-02', 6.6], ['2026-12-03', 7.5]];   // today's 7.5 = intraday, never counts
+  await withFetch(() => [200, chart(rows)], async urls => {
+    const r = await call(env, 'GET', '/ath?ticker=WPEA.PA');
+    assert.equal(r.status, 200);
+    assert.deepEqual(JSON.parse(r.text), { ticker: 'WPEA.PA', currency: 'EUR', ath: 6.9, athDate: '2025-02-19',
+      close: 6.6, closeDate: '2026-12-02', first: '2024-01-02', n: 4 });
+    assert.ok(urls[0].includes('/v8/finance/chart/WPEA.PA?interval=1d&range=max'), urls[0]);
+  });
+  globalThis.Date = RealDate;
+});
+
+await t('ath: never uses weekly/monthly bars (falls back to period1/period2 daily)', async () => {
+  const { env } = makeEnv();
+  setDay('2026-12-03');
+  await withFetch(u => u.includes('range=max') ? [200, chart([['2025-01-06', 9]], { dataGranularity: '1mo' })]
+                                                : [200, chart([['2025-01-06', 8], ['2025-01-07', 8.2]])], async urls => {
+    const out = JSON.parse((await call(env, 'GET', '/ath?ticker=AAPL')).text);
+    assert.equal(urls.length, 2);
+    assert.ok(urls[1].includes('interval=1d&period1=0&period2='), urls[1]);
+    assert.equal(out.ath, 8.2);
+  });
+  globalThis.Date = RealDate;
+});
+
+await t('ath: bad ticker 400, upstream failure 502, needs the key', async () => {
+  const { env } = makeEnv();
+  assert.equal((await call(env, 'GET', '/ath?ticker=%3Cx%3E')).status, 400);
+  assert.equal((await call(env, 'GET', '/ath?ticker=WPEA.PA', { key: null })).status, 401);
+  await withFetch(() => [500, 'boom'], async () => {
+    assert.equal((await call(env, 'GET', '/ath?ticker=WPEA.PA')).status, 502);
+  });
+  await withFetch(() => [200, '{"chart":{"result":null}}'], async () => {
+    assert.equal((await call(env, 'GET', '/ath?ticker=WPEA.PA')).status, 502);
+  });
+});
+
 process.exit(failed ? 1 : 0);
