@@ -271,6 +271,10 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
 .col-total-eur  { font-size: 13px; color: var(--color-text-secondary); margin: 0 0 10px; }
 
 /* Projection grids */
+.apt-mode { display: flex; gap: 2px; padding: 3px; margin: 8px 0 4px; border-radius: var(--radius-md); background: var(--color-bg-primary); border: 0.5px solid var(--color-border-tertiary); }
+.apt-opt { flex: 1; font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 4px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; background: transparent; color: var(--color-text-secondary); }
+.apt-opt.on { background: var(--scen-active-bg); border-color: var(--scen-active-border); color: var(--color-text-info); }
+#apt-live[hidden] { display: none; }
 .edo-note { font-size: 11px; color: var(--color-text-tertiary); margin: 4px 0 2px; }
 .proj-grid, .total-proj-grid  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 6px; }
 .proj-cell, .total-proj-cell  { background: var(--color-bg-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--radius-md); padding: 7px 10px; }
@@ -735,7 +739,18 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
       </div>
       <p class="col-section-label">Apartment</p>
       <div class="sub-card" id="card-cop3">
-        <div class="col-switch-row"><span class="csl" id="lbl-cop3">Excluded from projection</span><label class="switch"><input type="checkbox" id="cb-cop3" onchange="draw()"><span class="slider-sw"></span></label></div>
+        <div class="apt-mode" role="radiogroup" aria-label="Apartment">
+          <button class="apt-opt" id="apt-m0" role="radio" onclick="setAptMode(0)">Excluded</button>
+          <button class="apt-opt" id="apt-m1" role="radio" onclick="setAptMode(1)">Sell</button>
+          <button class="apt-opt" id="apt-m2" role="radio" onclick="setAptMode(2)">Live in it</button>
+        </div>
+        <input type="checkbox" id="cb-cop3" hidden onchange="draw()">
+        <div id="apt-live" hidden>
+          <div class="row"><label>Move in at</label><div class="stepper"><button onclick="step('cop3-age',-1)">−</button><span class="sval" id="cop3-age-v">Age 60</span><button onclick="step('cop3-age',1)">+</button></div></div>
+          <div class="row"><label>Rent saved (€/month)</label><div class="stepper"><button onclick="step('cop3-rent',-50)">−</button><span class="sval" id="cop3-rent-v">650</span><button onclick="step('cop3-rent',50)">+</button></div></div>
+          <div class="row"><label>Costs (COP/month)</label><div class="stepper"><button onclick="step('cop3-cost',-50)">−</button><span class="sval" id="cop3-cost-v">500K</span><button onclick="step('cop3-cost',50)">+</button></div></div>
+          <p class="edo-note" id="apt-note"></p>
+        </div>
         <div class="row"><label>Amount (COP millions)</label><div class="stepper"><button onclick="step('cop3',-5)">−</button><span class="sval" id="cop3-v">150M</span><button onclick="step('cop3',5)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('cop3-r',-0.25)">−</button><span class="sval" id="cop3-r-v">2%</span><button onclick="step('cop3-r',0.25)">+</button></div></div>
         <p style="font-size:11px;color:var(--color-text-tertiary);margin:6px 0 4px">Current: <span id="cop3-eur" style="font-weight:500;color:var(--color-text-primary)">—</span></p>
@@ -950,6 +965,7 @@ const S = {
   'cto-sync':0,
   liv:37, 'liv-r':1.75, cash:30,
   cop1:130, 'cop1-r':5, cop2:300, 'cop2-r':3, cop3:150, 'cop3-r':2, cop4:30, 'cop4-r':0, 'cop1-edo':450, 'cop1-edo-age':60,
+  'cop3-live':0, 'cop3-age':60, 'cop3-rent':650, 'cop3-cost':500,
   'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1,
   salary:2700, are2:2450, areM:18, areDelay:0, lock:3, infl:2, startAge:46, pensionAge:64,
   'pea-basis':100, 'cto-basis':45, per:0, 'per-r':5, 'cop-depr':0,
@@ -962,6 +978,7 @@ const LIM = {
   cto:[0,200], liv:[0,40], 'liv-r':[0,5], cash:[0,100],
   cop1:[10,500], 'cop1-r':[0,15], cop2:[10,1000], 'cop2-r':[0,15],
   cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[0,5], 'cop1-edo':[0,2000], 'cop1-edo-age':[46,90],
+  'cop3-live':[0,1], 'cop3-age':[46,95], 'cop3-rent':[0,3000], 'cop3-cost':[0,5000],
   'mc-target':[60,95], 'mc-eq':[0,40], 'mc-av':[0,20], 'mc-fondo':[0,30], 'mc-fx':[0,30], 'mc-infl':[0,5],
   salary:[0,8000], are2:[0,8000], areM:[0,24], areDelay:[0,6], lock:[0,10], infl:[0,6], startAge:[46,52], pensionAge:[62,67],
   'pea-basis':[0,200], 'cto-basis':[0,200], per:[0,200], 'per-r':[0,10], 'cop-depr':[0,10],
@@ -1025,6 +1042,8 @@ function migrateState(src) {
   // Edo's interest added Dec 2026 (owner's values, not results-neutral): 450K COP/month into the Fondo
   // until 60, and the loan itself stops growing (its interest is that monthly payment)
   if (src['cop1-edo'] === undefined) { src['cop1-edo'] = 450; src['cop1-edo-age'] = 60; src['cop4-r'] = 0; }
+  // Apartment 'Live in it' (Dec 2026): off until chosen, results unchanged
+  if (src['cop3-live'] === undefined) { src['cop3-live'] = 0; src['cop3-age'] = 60; src['cop3-rent'] = 650; src['cop3-cost'] = 500; }
   // Monte Carlo settings (Dec 2026): display only, results unchanged
   const MC_DEF = { 'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1 };
   Object.keys(MC_DEF).forEach(k => { if (src[k] === undefined) src[k] = MC_DEF[k]; });
@@ -1252,6 +1271,21 @@ function areInYear(y) {
 // If Cash + Livrets (+ ticked 🇨🇴) run out while PEA/AV/CTO are locked, the lock is broken for what is
 // missing (drawn early, flagged) — spending is never dropped. lastsUntil = first age whose spending could
 // not be fully paid because the capital is gone; null = lasts the horizon.
+/* Apartment (cop3), per tab — Excluded / Sell / Live in it. Sell = the switch cb-cop3 (drawable capital, as
+   before); Live in it = S['cop3-live'] with the switch off: not capital, and from 'cop3-age' the monthly spending
+   (today's euros, grows with inflation) drops by the rent no longer paid minus the apartment's costs (COP,
+   converted at today's rate). */
+function aptMode() { return colOn('cop3') ? 1 : S['cop3-live'] ? 2 : 0; }
+function aptSaveAt(age) {
+  if (aptMode() !== 2 || age < S['cop3-age']) return 0;
+  return S['cop3-rent'] - S['cop3-cost'] * 1000 / COP_EUR;
+}
+function setAptMode(m) {
+  document.getElementById('cb-cop3').checked = m === 1;
+  S['cop3-live'] = m === 2 ? 1 : 0;
+  draw();
+}
+
 // mc (Monte Carlo only): per-year shocks { eq, av, fondo, fx: return multipliers; infl: added to inflation }.
 // Without mc the projection is the fixed-return one, unchanged.
 function simulate(p2Side = null, mc = null) {
@@ -1283,6 +1317,8 @@ function simulate(p2Side = null, mc = null) {
     else if (phase===2) { spend=S[`p2s_${age}`];         side=p2Side ?? S[`p2i_${age}`];       partner=S.partner1; ret=0; }
     else if (phase===3) { spend=S.spend2;                 side=S.side2;                         partner=S.partner2; ret=0; }
     else                { spend=S.spend3;                 side=S.side3;                         partner=S.partner3; ret=S.retraite; }
+    const aptSave = aptSaveAt(age);   // living in the Colombian apartment: no rent, its costs instead
+    if (aptSave) spend = Math.max(0, spend - aptSave);
 
     // Edo repays the loan at 'until' age: the principal (Edo card) joins the Fondo at the start of that year
     if (age === Math.max(sa, S['cop1-edo-age']) && col.cop1.active && col.cop4.active) {
@@ -1380,7 +1416,7 @@ function simulate(p2Side = null, mc = null) {
     hist.pee.push(Math.round(bPee/1000));
     COL_ENTRIES.forEach(e => { hist.col[e.id].push(col[e.id].active ? Math.round(col[e.id].bal/1000) : null); });
     rows.push({ year:y+1, age, phase, locked, inflow, spend:inflSpend*12, taxPaid:yearTaxPaid, net:netCash-yearTaxPaid,
-                shortfall, early, sources, unlocks, total:Math.max(0,totalAfter), initTotal });
+                shortfall, early, sources, unlocks, total:Math.max(0,totalAfter), initTotal, home: aptSave !== 0 });
     if (mc) { idxC *= 1 + infl + mc.infl[y]; fxC *= fxY; }
   }
   const cand = [firstShortAge, depleteAge].filter(a => a !== null);
@@ -1520,7 +1556,8 @@ function fmtLabel(k, v) {
   if (/-(r)$/.test(k) || k === 'infl') return v + '%';
   if (['cop1','cop2','cop3','cop4'].includes(k)) return fmt(v) + 'M';
   if (k === 'cop1-edo') return fmt(v) + 'K';
-  if (k === 'mc-target') return 'Age ' + v;
+  if (k === 'mc-target' || k === 'cop3-age') return 'Age ' + v;
+  if (k === 'cop3-cost') return fmt(v) + 'K';
   if (k.startsWith('mc-')) return v + '%';
   if (k === 'cop1-edo-age') return 'Age ' + v;
   return fmt(v);
@@ -1748,7 +1785,7 @@ function renderTable() {
     if (r.unlocks.length) tr.classList.add('unlock-row');
     tr.innerHTML = `<td>Y${r.year}</td><td>${r.age} ${badgeFor(r)}</td>` +
       `<td style="color:var(--color-text-success)">+€${fmt(r.inflow)}</td>` +
-      `<td>€${fmt(r.spend)}</td>` +
+      `<td>${r.home ? '<span title="Living in the apartment">🏠 </span>' : ''}€${fmt(r.spend)}</td>` +
       `<td style="color:var(--color-text-danger)">${r.taxPaid>0?'−€'+fmt(r.taxPaid):'—'}</td>` +
       `<td style="${nc}">${ns}€${fmt(Math.abs(r.net))}</td>` +
       `<td style="text-align:left">${ul}${buildSourceCell(r.sources, r.shortfall)}${r.shortfall > 0 ? `<span class="bk bk-short">Not covered €${fmt(r.shortfall)}</span>` : ''}</td>` +
@@ -1812,6 +1849,14 @@ function draw(silent) {
   const edoPct = S.cop4 > 0 ? (S['cop1-edo'] / 1000 / S.cop4 * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : '—';
   document.getElementById('edo-note-fondo').textContent = `Edo pays ${edoPct}%/month (${fmt(S['cop1-edo'])}K on ${fmt(S.cop4)}M) into the Fondo until ${S['cop1-edo-age']}, then repays the ${fmt(S.cop4)}M into it.`;
   document.getElementById('edo-note-edo').textContent = `Loan to Edo: his interest goes into the Fondo (${fmt(S['cop1-edo'])}K/month); at ${S['cop1-edo-age']} the ${fmt(S.cop4)}M moves to the Fondo.`;
+  const aptM = aptMode();
+  [0, 1, 2].forEach(m => { const b = document.getElementById('apt-m' + m); b.classList.toggle('on', aptM === m); b.setAttribute('aria-checked', aptM === m ? 'true' : 'false'); });
+  document.getElementById('apt-live').hidden = aptM !== 2;
+  document.getElementById('card-cop3').classList.toggle('col-active', aptM !== 0);
+  if (aptM === 2) {
+    const costEur = S['cop3-cost'] * 1000 / COP_EUR, net = S['cop3-rent'] - costEur;
+    document.getElementById('apt-note').textContent = `From ${S['cop3-age']}: spending ${net >= 0 ? '−' : '+'}€${fmt(Math.abs(net))}/month (rent you no longer pay €${fmt(S['cop3-rent'])} − admin + predial ≈ €${fmt(costEur)}), today's euros. Not counted as capital.`;
+  }
   document.getElementById('cop-total-cop').textContent  = fmt(totCopNow) + 'M COP';
   document.getElementById('cop-total-eur').textContent  = '≈ €' + fmt(totCopEur) + ' today';
   document.getElementById('col-header-cop').textContent = fmt(totCopNow) + 'M COP';
@@ -1856,9 +1901,9 @@ function draw(silent) {
   // Today's euros: capital covers spending only with its REAL return (nominal return − inflation)
   const passiveReal = passive - frTotal * infl;
   const burns = [
-    avgP2Spend - avgP2Side  - S.partner1 - passiveReal/12,
-    S.spend2   - S.side2    - S.partner2 - passiveReal/12,
-    S.spend3   - S.side3    - S.partner3 - S.retraite - passiveReal/12,
+    avgP2Spend - (n > 0 ? ages.reduce((s,a)=>s+aptSaveAt(a),0)/n : 0) - avgP2Side  - S.partner1 - passiveReal/12,
+    S.spend2   - aptSaveAt(60)          - S.side2    - S.partner2 - passiveReal/12,   // apartment: as at the phase's start
+    S.spend3   - aptSaveAt(S.pensionAge) - S.side3    - S.partner3 - S.retraite - passiveReal/12,
   ];
   ['m-burn1','m-burn2','m-burn3'].forEach((id, i) => {
     document.getElementById(id).textContent = fmtBurn(burns[i]);

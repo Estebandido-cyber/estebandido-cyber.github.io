@@ -1350,6 +1350,42 @@ def fire_monte_carlo(b):
         ctx.close()
 
 @test
+def fire_apartment_live_in(b):
+    # Apartment (Dec 2026), per tab: Excluded / Sell (switch, capital as before) / Live in it (not capital; from the
+    # move-in age the monthly spending drops by rent − costs, in today's euros, growing with inflation)
+    with Server() as srv:
+        ctx = new_context(b, FakeWorker())
+        pg, errs = open_page(ctx, srv.base + 'FIRE_SIM.html'); wait_until(pg, lambda: pg.evaluate('cloudReady')); pg.wait_for_timeout(200)
+        ev = pg.evaluate
+        ev("Object.assign(S, {pea:150, cto:60, liv:30, cash:20, startAge:46, infl:2, spend2:2000, spend3:1800, 'cop3-age':55, 'cop3-rent':700, 'cop3-cost':500}); draw(true)")
+        ev("if (document.getElementById('col-body').classList.contains('hidden')) toggleSection('col')")
+        pg.click('#apt-m0'); off = ev("simulate()")
+        pg.click('#apt-m2')
+        assert ev("[S['cop3-live'], document.getElementById('cb-cop3').checked, document.getElementById('apt-live').hidden]") == [1, False, False]
+        live = ev("simulate()"); save = ev("700 - 500e3 / COP_EUR")
+        for r0, r1 in zip(off['rows'], live['rows']):
+            y = r0['year'] - 1
+            exp = 0 if r0['age'] < 55 else min(save * 12 * 1.02 ** y, r0['spend'])
+            assert abs((r0['spend'] - r1['spend']) - exp) < 0.01, (r0['age'], r0['spend'], r1['spend'], exp)
+            assert r1['home'] == (r0['age'] >= 55)
+        assert live['rows'][0]['initTotal'] == off['rows'][0]['initTotal'], 'living in it: the apartment is not capital'
+        assert (live['lastsUntil'] or 999) >= (off['lastsUntil'] or 999)
+        # Sell = the switch, as before: capital, no saving
+        pg.click('#apt-m1')
+        sell = ev("simulate()")
+        assert ev("[S['cop3-live'], document.getElementById('cb-cop3').checked]") == [0, True]
+        assert sell['rows'][0]['initTotal'] > off['rows'][0]['initTotal'] and not any(r['home'] for r in sell['rows'])
+        # Per tab: Today = Live in it, RCC = Sell
+        pg.click('#apt-m2'); pg.click('#scen-tab-1'); pg.click('#apt-m1'); pg.click('#scen-tab-0')
+        assert ev("[S['cop3-live'], document.getElementById('cb-cop3').checked]") == [1, False]
+        pg.click('#scen-tab-1')
+        assert ev("[S['cop3-live'], document.getElementById('cb-cop3').checked]") == [0, True]
+        assert '🏠' in ev("(switchScenTab(0), document.getElementById('table-body')?.innerHTML || document.body.innerHTML)")
+        assert ev("migrateState({})['cop3-live']") == 0
+        assert not errs, errs
+        ctx.close()
+
+@test
 def fire_type_and_hold(b):
     ctx = new_context(b, FakeWorker())
     pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(600)
