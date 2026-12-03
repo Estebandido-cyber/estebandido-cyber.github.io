@@ -276,6 +276,9 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
 .apt-opt.on { background: var(--scen-active-bg); border-color: var(--scen-active-border); color: var(--color-text-info); }
 #apt-live[hidden] { display: none; }
 .edo-note { font-size: 11px; color: var(--color-text-tertiary); margin: 4px 0 2px; }
+.edo-note.warn { color: var(--color-text-warning); }
+.edo-note:empty { display: none; }
+#apt-sell[hidden] { display: none; }
 .proj-grid, .total-proj-grid  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 6px; }
 .proj-cell, .total-proj-cell  { background: var(--color-bg-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--radius-md); padding: 7px 10px; }
 .proj-cell .py,      .total-proj-cell .tpy  { font-size: 10px; font-weight: 600; color: var(--color-text-warning); margin: 0 0 4px; }
@@ -732,8 +735,8 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
         <div class="row"><label>Amount (COP millions)</label><div class="stepper"><button onclick="step('cop1',-5)">−</button><span class="sval" id="cop1-v">130M</span><button onclick="step('cop1',5)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('cop1-r',-0.5)">−</button><span class="sval" id="cop1-r-v">5%</span><button onclick="step('cop1-r',0.5)">+</button></div></div>
         <div class="row"><label>Edo's interest (COP/month)</label><div class="stepper"><button onclick="step('cop1-edo',-50)">−</button><span class="sval" id="cop1-edo-v">450K</span><button onclick="step('cop1-edo',50)">+</button></div></div>
-        <div class="row"><label>Edo pays until</label><div class="stepper"><button onclick="step('cop1-edo-age',-1)">−</button><span class="sval" id="cop1-edo-age-v">Age 60</span><button onclick="step('cop1-edo-age',1)">+</button></div></div>
         <p class="edo-note" id="edo-note-fondo"></p>
+        <p class="edo-note" id="fondo-in"></p>
         <p style="font-size:11px;color:var(--color-text-tertiary);margin:6px 0 4px">Current: <span id="cop1-eur" style="font-weight:500;color:var(--color-text-primary)">—</span></p>
         <div class="proj-grid" id="cop1-proj"></div>
       </div>
@@ -745,6 +748,10 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           <button class="apt-opt" id="apt-m2" role="radio" onclick="setAptMode(2)">Live in it</button>
         </div>
         <input type="checkbox" id="cb-cop3" hidden onchange="draw()">
+        <div id="apt-sell" hidden>
+          <div class="row"><label>Sell at</label><div class="stepper"><button onclick="step('cop3-sell-age',-1)">−</button><span class="sval" id="cop3-sell-age-v">Age 60</span><button onclick="step('cop3-sell-age',1)">+</button></div></div>
+          <p class="edo-note" id="feed-note-cop3"></p>
+        </div>
         <div id="apt-live" hidden>
           <div class="row"><label>Move in at</label><div class="stepper"><button onclick="step('cop3-age',-1)">−</button><span class="sval" id="cop3-age-v">Age 60</span><button onclick="step('cop3-age',1)">+</button></div></div>
           <div class="row"><label>Rent saved (€/month)</label><div class="stepper"><button onclick="step('cop3-rent',-50)">−</button><span class="sval" id="cop3-rent-v">650</span><button onclick="step('cop3-rent',50)">+</button></div></div>
@@ -761,6 +768,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
         <div class="col-switch-row"><span class="csl" id="lbl-cop4">Excluded from projection</span><label class="switch"><input type="checkbox" id="cb-cop4" onchange="draw()"><span class="slider-sw"></span></label></div>
         <div class="row"><label>Amount (COP millions)</label><div class="stepper"><button onclick="step('cop4',-5)">−</button><span class="sval" id="cop4-v">30M</span><button onclick="step('cop4',5)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('cop4-r',-0.25)">−</button><span class="sval" id="cop4-r-v">2%</span><button onclick="step('cop4-r',0.25)">+</button></div></div>
+        <div class="row"><label>Repays at</label><div class="stepper"><button onclick="step('cop1-edo-age',-1)">−</button><span class="sval" id="cop1-edo-age-v">Age 60</span><button onclick="step('cop1-edo-age',1)">+</button></div></div>
         <p class="edo-note" id="edo-note-edo"></p>
         <p style="font-size:11px;color:var(--color-text-tertiary);margin:6px 0 4px">Current: <span id="cop4-eur" style="font-weight:500;color:var(--color-text-primary)">—</span></p>
         <div class="proj-grid" id="cop4-proj"></div>
@@ -770,6 +778,8 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
         <div class="col-switch-row"><span class="csl" id="lbl-cop2">Excluded from projection</span><label class="switch"><input type="checkbox" id="cb-cop2" onchange="draw()"><span class="slider-sw"></span></label></div>
         <div class="row"><label>Amount (COP millions)</label><div class="stepper"><button onclick="step('cop2',-10)">−</button><span class="sval" id="cop2-v">300M</span><button onclick="step('cop2',10)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('cop2-r',-0.5)">−</button><span class="sval" id="cop2-r-v">3%</span><button onclick="step('cop2-r',0.5)">+</button></div></div>
+        <div class="row"><label>Receive at</label><div class="stepper"><button onclick="step('cop2-age',-1)">−</button><span class="sval" id="cop2-age-v">Age 60</span><button onclick="step('cop2-age',1)">+</button></div></div>
+        <p class="edo-note" id="feed-note-cop2"></p>
         <p style="font-size:11px;color:var(--color-text-tertiary);margin:6px 0 4px">Current: <span id="cop2-eur" style="font-weight:500;color:var(--color-text-primary)">—</span></p>
         <div class="proj-grid" id="cop2-proj"></div>
       </div>
@@ -957,6 +967,15 @@ const COL_ENTRIES = [
   { id:'cop2', label:'Herencia',  bkCls:'bk-col4', chartColor:'#A0C830', chartBg:'rgba(160,200,48,0.12)' },
 ];
 
+// Colombian assets that move into the Fondo (cop1) at an age, when the Fondo and the asset are both ticked
+// (apartment ticked = Sell). Until then they are not spendable; with the Fondo excluded they are spendable
+// from year 1, as before.
+const FONDO_FEEDS = [
+  { id:'cop4', age:'cop1-edo-age',  label:'Edo',       done:'Repaid'   },
+  { id:'cop3', age:'cop3-sell-age', label:'Apartment', done:'Sold'     },
+  { id:'cop2', age:'cop2-age',      label:'Herencia',  done:'Received' },
+];
+
 // Default simulation state — overwritten by localStorage on load
 const S = {
   pea:100, av:20, 'av-r':4, cto:45,
@@ -965,7 +984,7 @@ const S = {
   'cto-sync':0,
   liv:37, 'liv-r':1.75, cash:30,
   cop1:130, 'cop1-r':5, cop2:300, 'cop2-r':3, cop3:150, 'cop3-r':2, cop4:30, 'cop4-r':0, 'cop1-edo':450, 'cop1-edo-age':60,
-  'cop3-live':0, 'cop3-age':60, 'cop3-rent':650, 'cop3-cost':500,
+  'cop3-live':0, 'cop3-age':60, 'cop3-rent':650, 'cop3-cost':500, 'cop3-sell-age':60, 'cop2-age':60,
   'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1,
   salary:2700, are2:2450, areM:18, areDelay:0, lock:3, infl:2, startAge:46, pensionAge:64,
   'pea-basis':100, 'cto-basis':45, per:0, 'per-r':5, 'cop-depr':0,
@@ -978,7 +997,7 @@ const LIM = {
   cto:[0,200], liv:[0,40], 'liv-r':[0,5], cash:[0,100],
   cop1:[10,500], 'cop1-r':[0,15], cop2:[10,1000], 'cop2-r':[0,15],
   cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[0,5], 'cop1-edo':[0,2000], 'cop1-edo-age':[46,90],
-  'cop3-live':[0,1], 'cop3-age':[46,95], 'cop3-rent':[0,3000], 'cop3-cost':[0,5000],
+  'cop3-live':[0,1], 'cop3-age':[46,95], 'cop3-sell-age':[46,95], 'cop2-age':[46,95], 'cop3-rent':[0,3000], 'cop3-cost':[0,5000],
   'mc-target':[60,95], 'mc-eq':[0,40], 'mc-av':[0,20], 'mc-fondo':[0,30], 'mc-fx':[0,30], 'mc-infl':[0,5],
   salary:[0,8000], are2:[0,8000], areM:[0,24], areDelay:[0,6], lock:[0,10], infl:[0,6], startAge:[46,52], pensionAge:[62,67],
   'pea-basis':[0,200], 'cto-basis':[0,200], per:[0,200], 'per-r':[0,10], 'cop-depr':[0,10],
@@ -1044,6 +1063,9 @@ function migrateState(src) {
   if (src['cop1-edo'] === undefined) { src['cop1-edo'] = 450; src['cop1-edo-age'] = 60; src['cop4-r'] = 0; }
   // Apartment 'Live in it' (Dec 2026): off until chosen, results unchanged
   if (src['cop3-live'] === undefined) { src['cop3-live'] = 0; src['cop3-age'] = 60; src['cop3-rent'] = 650; src['cop3-cost'] = 500; }
+  // Apartment sale and herencia move into the Fondo at an age (Dec 2026, not results-neutral when the Fondo is ticked)
+  if (src['cop3-sell-age'] === undefined) src['cop3-sell-age'] = 60;
+  if (src['cop2-age'] === undefined) src['cop2-age'] = 60;
   // Monte Carlo settings (Dec 2026): display only, results unchanged
   const MC_DEF = { 'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1 };
   Object.keys(MC_DEF).forEach(k => { if (src[k] === undefined) src[k] = MC_DEF[k]; });
@@ -1320,9 +1342,12 @@ function simulate(p2Side = null, mc = null) {
     const aptSave = aptSaveAt(age);   // living in the Colombian apartment: no rent, its costs instead
     if (aptSave) spend = Math.max(0, spend - aptSave);
 
-    // Edo repays the loan at 'until' age: the principal (Edo card) joins the Fondo at the start of that year
-    if (age === Math.max(sa, S['cop1-edo-age']) && col.cop1.active && col.cop4.active) {
-      col.cop1.bal += col.cop4.bal; col.cop1.basis += col.cop4.basis; col.cop4.bal = 0; col.cop4.basis = 0;
+    // Edo's loan, the apartment sale and the herencia join the Fondo at the start of their year (FONDO_FEEDS);
+    // before that they are pending (not spendable)
+    for (const f of FONDO_FEEDS) {
+      const c = col[f.id], at = Math.max(sa, S[f.age]), feeds = col.cop1.active && c.active;
+      c.pending = feeds && age < at;
+      if (feeds && age === at) { col.cop1.bal += c.bal; col.cop1.basis += c.basis; c.bal = 0; c.basis = 0; }
     }
     const idx       = mc ? idxC : Math.pow(1+infl, y);
     const fxY       = mc ? (1+copDepr) * mc.fx[y] : 1+copDepr;   // this year's peso depreciation factor
@@ -1387,7 +1412,7 @@ function simulate(p2Side = null, mc = null) {
       const drawCol = () => {
         for (const e of COL_ENTRIES) {
           const c = col[e.id];
-          if (c.active && c.bal > 0 && need > 0) { const r = take('🇨🇴 '+e.label, e.bkCls, c.bal, c.basis, 0, null, c); if (r) { c.bal=r.newBal; c.basis=r.newBasis; } }
+          if (c.active && !c.pending && c.bal > 0 && need > 0) { const r = take('🇨🇴 '+e.label, e.bkCls, c.bal, c.basis, 0, null, c); if (r) { c.bal=r.newBal; c.basis=r.newBasis; } }
         }
       };
       // Order: CTO → PEE → PEA → AV → 🇨🇴. While locked, the PEE then 🇨🇴 (neither part of the lock) pay
@@ -1556,7 +1581,7 @@ function fmtLabel(k, v) {
   if (/-(r)$/.test(k) || k === 'infl') return v + '%';
   if (['cop1','cop2','cop3','cop4'].includes(k)) return fmt(v) + 'M';
   if (k === 'cop1-edo') return fmt(v) + 'K';
-  if (k === 'mc-target' || k === 'cop3-age') return 'Age ' + v;
+  if (['mc-target','cop3-age','cop3-sell-age','cop2-age'].includes(k)) return 'Age ' + v;
   if (k === 'cop3-cost') return fmt(v) + 'K';
   if (k.startsWith('mc-')) return v + '%';
   if (k === 'cop1-edo-age') return 'Age ' + v;
@@ -1716,13 +1741,19 @@ function buildPh2UI() {
 
 // 🇨🇴 asset in COP millions after y years, no withdrawals. Fondo: + Edo's monthly interest (mid-year) while
 // age < 'until', + the Edo loan from that age on; Edo card: 0 once repaid. Same rules as simulate().
+const feedOn = f => colOn('cop1') && colOn(f.id);
+const feedYears = f => Math.max(0, S[f.age] - S.startAge);   // years until it joins the Fondo
 function colCopAt(id, y) {
-  const r = S[id+'-r']/100, sa = S.startAge, kX = Math.max(0, S['cop1-edo-age'] - sa);
-  if (id === 'cop4') return y > kX ? 0 : S.cop4 * Math.pow(1+r, y);
+  const r = S[id+'-r']/100, sa = S.startAge;
+  const feed = FONDO_FEEDS.find(f => f.id === id);
+  if (feed && feedOn(feed)) return y > feedYears(feed) ? 0 : S[id] * Math.pow(1+r, y);
   let f = S[id] * Math.pow(1+r, y);
   if (id === 'cop1') {
     for (let k = 0; k < y && sa + k < S['cop1-edo-age']; k++) f += 12 * S['cop1-edo'] / 1000 * Math.pow(1+r, y-k-0.5);
-    if (kX < y) f += S.cop4 * Math.pow(1+S['cop4-r']/100, kX) * Math.pow(1+r, y-kX);
+    FONDO_FEEDS.forEach(fd => {
+      const kX = feedYears(fd);
+      if (feedOn(fd) && kX < y) f += S[fd.id] * Math.pow(1+S[fd.id+'-r']/100, kX) * Math.pow(1+r, y-kX);
+    });
   }
   return f;
 }
@@ -1730,7 +1761,8 @@ function buildProjGrid(elId, id) {
   const el = document.getElementById(elId); if (!el) return;
   el.innerHTML = [10,20,30].map(y => {
     const f = colCopAt(id, y), rate = COP_EUR * Math.pow(1 + S['cop-depr']/100, y);
-    if (id === 'cop4' && f === 0 && S.cop4 > 0) return `<div class="proj-cell"><p class="py">In ${y} yrs</p><p class="pcop">Repaid</p><p class="peur">→ in the Fondo</p></div>`;
+    const feed = FONDO_FEEDS.find(fd => fd.id === id);
+    if (feed && f === 0 && S[id] > 0) return `<div class="proj-cell"><p class="py">In ${y} yrs</p><p class="pcop">${feed.done}</p><p class="peur">→ in the Fondo</p></div>`;
     return `<div class="proj-cell"><p class="py">In ${y} yrs</p><p class="pcop">~${fmt(f)}M COP</p><p class="peur">≈ €${fmt((f*1e6)/rate)}</p></div>`;
   }).join('');
 }
@@ -1847,11 +1879,23 @@ function draw(silent) {
     buildProjGrid(e.id+'-proj', e.id);
   });
   const edoPct = S.cop4 > 0 ? (S['cop1-edo'] / 1000 / S.cop4 * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : '—';
-  document.getElementById('edo-note-fondo').textContent = `Edo pays ${edoPct}%/month (${fmt(S['cop1-edo'])}K on ${fmt(S.cop4)}M) into the Fondo until ${S['cop1-edo-age']}, then repays the ${fmt(S.cop4)}M into it.`;
-  document.getElementById('edo-note-edo').textContent = `Loan to Edo: his interest goes into the Fondo (${fmt(S['cop1-edo'])}K/month); at ${S['cop1-edo-age']} the ${fmt(S.cop4)}M moves to the Fondo.`;
+  document.getElementById('edo-note-fondo').textContent = `Edo pays ${edoPct}%/month (${fmt(S['cop1-edo'])}K on ${fmt(S.cop4)}M) into the Fondo until ${S['cop1-edo-age']}.`;
+  // Edo, apartment sale, herencia → Fondo: notes on each card, and what is coming in on the Fondo card
+  const thenM = f => S[f.id] * Math.pow(1 + S[f.id+'-r']/100, feedYears(f));
+  FONDO_FEEDS.forEach(f => {
+    const el = document.getElementById(f.id === 'cop4' ? 'edo-note-edo' : 'feed-note-' + f.id);
+    const base = f.id === 'cop4' ? `Loan to Edo: his interest goes into the Fondo (${fmt(S['cop1-edo'])}K/month) until he repays. ` : '';
+    let txt = base, warn = false;
+    if (colOn(f.id) && !colOn('cop1')) { txt += '⚠ Fondo excluded: this money does not go into it — it is spendable from year 1, as before.'; warn = true; }
+    else if (colOn(f.id)) txt += `→ Moves into the Fondo at ${Math.max(S.startAge, S[f.age])} (≈ ${fmt(thenM(f))}M then), then earns the Fondo's return.`;
+    el.textContent = txt.trim(); el.classList.toggle('warn', warn);
+  });
+  const incoming = FONDO_FEEDS.filter(feedOn).map(f => `+${fmt(S[f.id])}M ${f.label} at ${Math.max(S.startAge, S[f.age])} (≈ ${fmt(thenM(f))}M then)`);
+  document.getElementById('fondo-in').textContent = incoming.length ? 'Coming in: ' + incoming.join(' · ') : '';
   const aptM = aptMode();
   [0, 1, 2].forEach(m => { const b = document.getElementById('apt-m' + m); b.classList.toggle('on', aptM === m); b.setAttribute('aria-checked', aptM === m ? 'true' : 'false'); });
   document.getElementById('apt-live').hidden = aptM !== 2;
+  document.getElementById('apt-sell').hidden = aptM !== 1;
   document.getElementById('card-cop3').classList.toggle('col-active', aptM !== 0);
   if (aptM === 2) {
     const costEur = S['cop3-cost'] * 1000 / COP_EUR, net = S['cop3-rent'] - costEur;

@@ -1386,6 +1386,51 @@ def fire_apartment_live_in(b):
         ctx.close()
 
 @test
+def fire_fondo_feeds(b):
+    # Dec 2026: Edo's loan, the apartment sale and the herencia move into the Fondo at their age when the Fondo and
+    # the asset are ticked (not spendable before); with the Fondo excluded they are spendable from year 1, as before
+    with Server() as srv:
+        ctx = new_context(b, FakeWorker())
+        pg, errs = open_page(ctx, srv.base + 'FIRE_SIM.html'); wait_until(pg, lambda: pg.evaluate('cloudReady')); pg.wait_for_timeout(200)
+        ev = pg.evaluate
+        tick = lambda *ids: ev("(ids => { ['cop1','cop2','cop4'].forEach(i => document.getElementById('cb-' + i).checked = ids.includes(i)); setAptMode(ids.includes('cop3') ? 1 : 0); })(%s)" % json.dumps(list(ids)))
+        cop = lambda id: ev("id => simulate().hist.col[id].map(v => v === null ? null : v * 1000 * COP_EUR / 1e6)", id)   # COP millions
+        close = lambda a, e, what: abs(a - e) <= 0.5e3 * ev("COP_EUR") / 1e6 or (_ for _ in ()).throw(AssertionError(f'{what}: {a} ≠ {e}'))
+        # Transfers: no returns, no peso move, plenty of cash so nothing Colombian is spent
+        ev("""Object.assign(S, {startAge:46, cash:3000, 'cop-depr':0, cop1:100, 'cop1-r':0, 'cop1-edo':0, cop2:300, 'cop2-r':0, 'cop2-age':50,
+               cop3:150, 'cop3-r':0, 'cop3-sell-age':52, cop4:30, 'cop4-r':0, 'cop1-edo-age':54})""")
+        tick('cop1', 'cop2', 'cop3', 'cop4')
+        f, h, a, e = cop('cop1'), cop('cop2'), cop('cop3'), cop('cop4')
+        for y in range(12):
+            age = 46 + y
+            close(f[y], 100 + 300 * (age >= 50) + 150 * (age >= 52) + 30 * (age >= 54), f'Fondo at {age}')
+        close(h[3], 300, 'herencia before 50'); close(h[4], 0, 'herencia moved at 50')
+        close(a[5], 150, 'apartment before 52'); close(a[6], 0, 'apartment sold at 52')
+        close(e[8], 0, 'Edo repaid at 54')
+        # Card boxes follow the same rules; the Fondo card lists what is coming in
+        ev("Object.assign(S, {'cop1-r':5, 'cop2-r':3}); draw(true)")
+        close(ev("colCopAt('cop1', 10)"), cop('cop1')[9], 'Fondo card = simulation')
+        assert ev("colCopAt('cop2', 5)") == 0 and ev("colCopAt('cop2', 4)") > 300
+        txt = ev("document.getElementById('fondo-in').textContent")
+        assert all(w in txt for w in ('Herencia at 50', 'Apartment at 52', 'Edo at 54')), txt
+        # Fondo excluded: as before (spendable from year 1), with a warning; no list on the Fondo card
+        tick('cop2'); ev("draw(true)")
+        assert ev("document.getElementById('feed-note-cop2').classList.contains('warn')") and ev("document.getElementById('fondo-in').textContent") == ''
+        assert ev("colCopAt('cop2', 10)") > 300, 'not moved when the Fondo is excluded'
+        # Pending money is not spendable: short on cash, the herencia only helps from its age when it feeds the Fondo
+        ev("Object.assign(S, {cash:0, liv:0, pea:0, cto:0, av:0, pee:0, per:0, cop1:10, 'cop2-age':60, spend2:2500, spend3:2500}); draw(true)")
+        tick('cop1', 'cop2'); on = ev("simulate().lastsUntil")
+        tick('cop2'); off = ev("simulate().lastsUntil")
+        assert on is not None and (off is None or off > on) and on <= 60, (on, off)
+        # UI: Sell shows its age; Edo's age is on the Edo card; migration
+        ev("setAptMode(1)")
+        assert ev("[document.getElementById('apt-sell').hidden, !!document.querySelector('#card-cop4 #cop1-edo-age-v')]") == [False, True]
+        m = ev("migrateState({})")
+        assert m['cop2-age'] == 60 and m['cop3-sell-age'] == 60
+        assert not errs, errs
+        ctx.close()
+
+@test
 def fire_type_and_hold(b):
     ctx = new_context(b, FakeWorker())
     pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(600)
