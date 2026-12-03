@@ -89,8 +89,8 @@ const ATH_TTL = 6 * 3600;
 function yahooChart(ticker, query) {
   return fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?${query}`, {
     headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' },
-    cf: { cacheTtl: ATH_TTL, cacheEverything: true },
-  });
+    cf: { cacheTtl: 0 },   // never reuse a stored Yahoo response: the URL is the same every day, so an edge copy
+  });                      // could be yesterday's and lag the close by a day. The computed result is cached instead.
 }
 function athFromChart(json, ticker, nowMs = Date.now()) {
   const res = json && json.chart && json.chart.result && json.chart.result[0];
@@ -119,7 +119,7 @@ async function athFor(ticker) {
   let json = r.ok ? await r.json() : null;
   const gran = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta && json.chart.result[0].meta.dataGranularity;
   if (!r.ok || (gran && gran !== '1d')) {                         // never accept weekly/monthly bars: they hide daily highs
-    const end = Math.floor(Date.now() / 86400000 + 1) * 86400;   // day-rounded so the edge cache still works
+    const end = Math.floor(Date.now() / 86400000 + 1) * 86400;   // end of today (UTC)
     r = await yahooChart(ticker, `interval=1d&period1=0&period2=${end}`);
     json = r.ok ? await r.json() : null;
   }
