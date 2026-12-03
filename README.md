@@ -81,7 +81,7 @@ edits are flushed first (`LifeSync.flushPending()`).
 | Workout | `m`, `mN`, `last`, `dur`, `best` |
 | Kals | `wk` (Monday of the latest check-in), `v`/`vt` (verdict code/label), `tw` (trend kg), `wa` (waist cm), `mt` (maintenance kcal) |
 | Bici | `n` (rides), `y`/`yN` (year, rides that year), `sq` (explored squares), `msq` (max square side), `last`/`lt` (last ride date/title), `fk` (farthest km from home) |
-| LUKAS | `v`, `gl`, `glp` — only from fully priced renders; after a price refresh saved only if the value moved ≥ €100 since this device's last save (`lukas_hub_last`) or that save is > 24 h old and something changed |
+| LUKAS | `v`, `gl`, `glp` — only from fully priced renders; plus, once ATHs are known, the sell-rule zone: `z` (HIGH/DIP/BEAR/CRASH), `dd` (WPEA drawdown %), `cd` (close date), `cu` (cushion €), `mo` (monthly spend), `chk` (next check day; tile shows a 'Chequeo hoy' pill when it is today) — these change only with ATH/close, Livrets/AV or spend edits, which already save; after a price refresh saved only if the value moved ≥ €100 since this device's last save (`lukas_hub_last`) or that save is > 24 h old and something changed |
 
 ## External services
 

@@ -357,6 +357,9 @@
   .tile-lukas:hover { border-color: rgba(239,68,68,0.5); }
   .tile-lukas .tile-icon { background-color: rgba(239,68,68,0.1); }
   .tile-lukas .tile-name { color: #ef4444; }
+  .tile-badge { margin-left: auto; font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 2px 7px; border-radius: 4px; background: #f59e0b; color: #0a0c0f; white-space: nowrap; position: relative; z-index: 1; }
+  .lk-sub { font-size: 11px; color: var(--subtle); }
+  .tile-lukas .tile-header { flex-wrap: wrap; row-gap: 6px; }   /* narrow tile: the check pill drops to its own line */
   .tile-icon-lukas {
     background-color: rgba(0,212,170,0.1);
     background-image: url("data:image/svg+xml,%3Csvg width='22' height='22' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cline x1='5' y1='3' x2='5' y2='6' stroke='%2300d4aa' stroke-width='1.2' stroke-linecap='round'/%3E%3Crect x='3.5' y='6' width='3' height='6' rx='0.5' fill='%2300d4aa' opacity='0.9'/%3E%3Cline x1='5' y1='12' x2='5' y2='15' stroke='%2300d4aa' stroke-width='1.2' stroke-linecap='round'/%3E%3Cline x1='12' y1='5' x2='12' y2='8' stroke='%23ef4444' stroke-width='1.2' stroke-linecap='round'/%3E%3Crect x='10.5' y='8' width='3' height='8' rx='0.5' fill='%23ef4444' opacity='0.9'/%3E%3Cline x1='12' y1='16' x2='12' y2='19' stroke='%23ef4444' stroke-width='1.2' stroke-linecap='round'/%3E%3Cline x1='19' y1='4' x2='19' y2='7' stroke='%2300d4aa' stroke-width='1.2' stroke-linecap='round'/%3E%3Crect x='17.5' y='7' width='3' height='7' rx='0.5' fill='%2300d4aa' opacity='0.9'/%3E%3Cline x1='19' y1='14' x2='19' y2='17' stroke='%2300d4aa' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -1211,7 +1214,31 @@ function lukasFromLocal() {
   if (!s || s.totalValue === undefined) return null;
   return { v: s.totalValue, gl: s.totalGL, glp: s.totalGLPct, updatedAt: s.updatedAt || null };
 }
-function lukasFromHub(h) { return isFinite(h.v) ? { v: h.v, gl: h.gl, glp: h.glp } : null; }
+// Zone of the quarterly sell rule (LUKAS "Máximo histórico y zona"): z, dd (%), cd (close date), cu (cushion €), mo (monthly spend), chk (next check day)
+const LUKAS_ZONE_COLORS = { HIGH: '#22c55e', DIP: '#f59e0b', BEAR: '#f97316', CRASH: '#ef4444' };
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+function lukasZone(h) {
+  if (!LUKAS_ZONE_COLORS[h.z] || !isFinite(h.dd)) return null;
+  return { z: h.z, dd: h.dd, cd: ISO_DAY.test(h.cd) ? h.cd : null, cu: isFinite(h.cu) ? h.cu : null,
+           mo: h.mo > 0 ? h.mo : 2000, chk: ISO_DAY.test(h.chk) ? h.chk : null };
+}
+function lukasFromHub(h) {
+  const zone = lukasZone(h);
+  if (!isFinite(h.v) && !zone) return null;
+  return { v: isFinite(h.v) ? h.v : null, gl: h.gl, glp: h.glp, zone };
+}
+function lukasZoneHTML(z) {
+  const day = z.cd ? ' · ' + new Date(z.cd + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '';
+  const dd = (z.dd < 0 ? '−' : '') + Math.abs(z.dd).toFixed(2).replace('.', ',') + ' %';
+  let cu = '—';
+  if (z.cu !== null) {
+    const y = 12 * z.mo, c = z.cu >= 2 * y ? '#22c55e' : z.cu >= y ? '#f59e0b' : z.cu >= y / 2 ? '#f97316' : '#ef4444';   // target / min / emergency
+    cu = `<span style="color:${c}">${fmt(z.cu)}</span><br><span class="lk-sub">${(z.cu / y).toFixed(1).replace('.', ',')} años</span>`;
+  }
+  return '<div class="stat-divider"></div><div class="stat-pair">' +
+    statHTML('Zona WPEA' + day, `<span style="color:${LUKAS_ZONE_COLORS[z.z]}">${z.z} ${dd}</span>`) +
+    statHTML('Colchón', cu) + '</div>';
+}
 function paintLukas(v, savedAt) {
   const el = document.getElementById('stats-lukas');
   if (!v) { el.innerHTML = noData('Open LUKAS Flow to sync'); return; }
@@ -1224,7 +1251,13 @@ function paintLukas(v, savedAt) {
   } else {
     html += statHTML('G/L', 'Open widget to compute');
   }
+  if (v.zone) html += lukasZoneHTML(v.zone);
   el.innerHTML = html;
+  // "Chequeo hoy" pill on the check day only (the action itself stays in LUKAS)
+  const head = el.closest('.tile') && el.closest('.tile').querySelector('.tile-header');
+  const old = head && head.querySelector('.tile-badge');
+  if (old) old.remove();
+  if (head && v.zone && v.zone.chk === periods().today) head.insertAdjacentHTML('beforeend', '<span class="tile-badge" id="lukas-check">Chequeo hoy</span>');
   setFoot('footer-lukas', savedAt);
 }
 

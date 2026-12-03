@@ -1746,6 +1746,9 @@ def lukas_ath_zone_and_action_rules(b):
     assert '−10,00 %' in ev("document.querySelector('[data-ticker=AAPL]').textContent"), 'info rows use their own ATH'
     assert wait_until(pg, lambda: (worker.posted('lukas-flow') or {}).get('ath', {}).get('WPEA.PA', {}).get('v') == 10, 6), worker.posted('lukas-flow')
     assert worker.posted('lukas-flow')['cushion_monthly'] == 2500
+    hub = worker.posted('lukas-flow')['hub']
+    assert {k: hub.get(k) for k in ('z', 'dd', 'cd', 'cu', 'mo')} == {'z': 'DIP', 'dd': -8, 'cd': '2026-12-02', 'cu': 18000, 'mo': 2500}, hub
+    assert hub['chk'] == ev("nextCheckDay(parisToday())") and len(json.dumps(hub)) < 800, hub
 
     # The 4 zones and their actions on the page (forced values)
     for close, zone, action in ((9.6, 'HIGH', 'Vender €42.000 para volver a €60.000'), (9.2, 'DIP', 'Vender €12.000 para volver a €30.000'),
@@ -1778,6 +1781,34 @@ def lukas_ath_zone_and_action_rules(b):
     assert ev("ATH['WPEA.PA'].v") == 7, 'a newer reset from another device replaces the ATHs'
     assert not errs, errs
     ctx.close()
+
+@test
+def hub_lukas_zone_cushion_and_check_pill(b):
+    P = periods_now()
+    for zone_hub, check in (({'z': 'BEAR', 'dd': -17.5, 'cd': '2026-12-02', 'cu': 20000, 'mo': 2500, 'chk': P['today']}, True),
+                            ({'z': 'HIGH', 'dd': -1.77, 'cd': '2026-12-02', 'cu': 60000, 'mo': 2500, 'chk': '2099-01-02'}, False),
+                            ({}, False)):                                                   # old summary: no zone block
+        worker = FakeWorker(); seed_hub(worker, P)
+        worker.meta['lukas-flow']['hub'].update(zone_hub)
+        ctx = new_context(b, worker)
+        pg, errs = open_page(ctx, 'index.html')
+        assert wait_until(pg, lambda: '-4.2%' in stats_text(pg, 'lukas')), stats_text(pg, 'lukas')
+        t = stats_text(pg, 'lukas').replace('\u202f', ' ').replace('\xa0', ' ')
+        pill = pg.query_selector('.tile-lukas #lukas-check')
+        if not zone_hub:
+            assert 'Zona' not in t and not pill, t
+        else:
+            dd = ('−' if zone_hub['dd'] < 0 else '') + ('%.2f' % abs(zone_hub['dd'])).replace('.', ',') + ' %'
+            assert f"{zone_hub['z']} {dd}" in t and '2 dic' in t, t
+            years = ('%.1f' % (zone_hub['cu'] / 30000)).replace('.', ',') + ' años'                 # cushion / (12 × monthly)
+            assert f"{zone_hub['cu']:,} €".replace(',', ' ') in t and years in t, t
+            colors = pg.evaluate("[...document.querySelectorAll('#stats-lukas .stat-pair span[style]')].map(e => getComputedStyle(e).color)")
+            want = {'BEAR': 'rgb(249, 115, 22)', 'HIGH': 'rgb(34, 197, 94)'}[zone_hub['z']]
+            cush = {20000: 'rgb(249, 115, 22)', 60000: 'rgb(34, 197, 94)'}[zone_hub['cu']]   # below min (30k) = orange, at target (60k) = green
+            assert colors == [want, cush], colors
+            assert bool(pill) == check, 'pill only on the check day'
+        assert not errs, errs
+        ctx.close()
 
 
 # ── Hub layout: order, pins, More, drag (ROADMAP step 3) ──

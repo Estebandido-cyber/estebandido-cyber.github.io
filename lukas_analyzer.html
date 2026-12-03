@@ -1400,14 +1400,24 @@ function hubFromSnap(sn) {
   if (isFinite(sn.totalGLPct)) h.glp = Math.round(sn.totalGLPct * 10) / 10;
   return h;
 }
+// Zone summary for the Hub tile (no timestamps: chk is the next check DATE, cd the close date).
+// Every input (ATH/close, Livrets/AV, monthly spend) already triggers a save when it changes.
+function athHub() {
+  const a = ATH[ATH_MAIN];
+  if (!a || !(a.v > 0) || !(a.c > 0)) return null;
+  const dd = a.c / a.v - 1;
+  return { z: athZone(dd), dd: Math.round(dd * 10000) / 100, cd: a.cd, cu: Math.round(cushionValue()),
+           mo: CUSHION_MONTHLY, chk: nextCheckDay(parisToday()) };
+}
 function readHubLast() { try { return JSON.parse(localStorage.getItem(HUB_LAST_KEY)) || null; } catch { return null; } }
 function hubToSend() {
-  const h = hubFromSnap(pricedSnap);
-  if (h) return h;
-  const last = readHubLast();             // prices not loaded yet: keep the last summary instead of a partial one
-  if (!last) return null;
-  const { at, ...keep } = last;
-  return keep;
+  let h = hubFromSnap(pricedSnap);
+  if (!h) {
+    const last = readHubLast();           // prices not loaded yet: keep the last summary instead of a partial one
+    if (last) { const { at, ...keep } = last; h = keep; }
+  }
+  const z = athHub();
+  return z ? { ...(h || {}), ...z } : h;
 }
 function maybeHubSave() {
   const h = hubFromSnap(pricedSnap);
