@@ -279,6 +279,9 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
 .edo-note.warn { color: var(--color-text-warning); }
 .edo-note:empty { display: none; }
 #apt-sell[hidden] { display: none; }
+.apt-ph-note { font-size: 11px; color: var(--color-text-success); margin: -4px 0 4px 182px; }
+.apt-ph-note:empty { display: none; }
+@media (max-width: 640px) { .apt-ph-note { margin-left: 0; } }
 .proj-grid, .total-proj-grid  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 6px; }
 .proj-cell, .total-proj-cell  { background: var(--color-bg-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--radius-md); padding: 7px 10px; }
 .proj-cell .py,      .total-proj-cell .tpy  { font-size: 10px; font-weight: 600; color: var(--color-text-warning); margin: 0 0 4px; }
@@ -860,6 +863,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   <div class="mg-head" onclick="mgToggle('ph3')"><div class="ph ph3" style="margin-top:14px" id="ph3-label">Phase 3 — Winding down: age 60–64</div><span class="mg-sum" id="mg-ph3-sum"></span></div>
   <div class="mg-body">
   <div class="row"><label>Monthly spend (€)</label><div class="stepper"><button onclick="step('spend2',-50)">−</button><span class="sval" id="spend2-v">1 800</span><button onclick="step('spend2',50)">+</button></div></div>
+  <p class="apt-ph-note" id="apt-note-ph3"></p>
   <div class="row"><label>Monthly side income (€)</label><div class="stepper"><button onclick="step('side2',-50)">−</button><span class="sval" id="side2-v">200</span><button onclick="step('side2',50)">+</button></div></div>
   <div class="partner-block">
     <p class="partner-title">Partner's monthly contribution (€)</p>
@@ -873,6 +877,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   <div class="mg-body">
   <div class="row"><label>Pension starts at</label><div class="stepper"><button onclick="step('pensionAge',-1)">−</button><span class="sval" id="pensionAge-v">Age 64</span><button onclick="step('pensionAge',1)">+</button></div></div>
   <div class="row"><label>Monthly spend (€)</label><div class="stepper"><button onclick="step('spend3',-50)">−</button><span class="sval" id="spend3-v">1 800</span><button onclick="step('spend3',50)">+</button></div></div>
+  <p class="apt-ph-note" id="apt-note-ph4"></p>
   <div class="row"><label>Monthly side income (€)</label><div class="stepper"><button onclick="step('side3',-50)">−</button><span class="sval" id="side3-v">200</span><button onclick="step('side3',50)">+</button></div></div>
   <div class="row"><label>Monthly retraite (€)</label><div class="stepper"><button onclick="step('retraite',-50)">−</button><span class="sval" id="retraite-v">400</span><button onclick="step('retraite',50)">+</button></div></div>
   <p style="font-size:11px;color:var(--color-text-tertiary);margin:-4px 0 4px 182px" id="pension-note">French state pension from age 65</p>
@@ -1302,6 +1307,15 @@ function aptSaveAt(age) {
   if (aptMode() !== 2 || age < S['cop3-age']) return 0;
   return S['cop3-rent'] - S['cop3-cost'] * 1000 / COP_EUR;
 }
+// Spending sections: note for the ages [from, to] of a phase when living in the apartment (display only)
+function aptPhaseNote(from, to, spend) {
+  const at = S['cop3-age'];
+  if (aptMode() !== 2 || to < from || to < at) return '';
+  const save = aptSaveAt(Math.max(at, from)), amt = (save >= 0 ? '−' : '+') + '€' + fmt(Math.abs(save));
+  const when = at > from ? `from ${at}` : `living in the apartment since ${Math.max(at, S.startAge)}`;
+  return `🏠 ${amt}/month ${when}` + (at > from ? ' (living in the apartment)' : '') +
+         (spend != null ? ` → effective €${fmt(Math.max(0, spend - save))}` : '');
+}
 function setAptMode(m) {
   document.getElementById('cb-cop3').checked = m === 1;
   S['cop3-live'] = m === 2 ? 1 : 0;
@@ -1706,6 +1720,7 @@ function buildPh2UI() {
         Phase 2 — Active years: age ${sa+1}–59
         <span style="font-size:11px;color:var(--color-text-secondary);font-weight:400">· ${n} yrs · total spend €${fmt(totalSpend)} · total income €${fmt(totalInc)}</span>
       </div>
+      ${aptPhaseNote(sa+1, 59, null) ? `<p class="apt-ph-note" style="margin:-4px 0 8px">${aptPhaseNote(sa+1, 59, null)}</p>` : ''}
       <div class="ph2-summary-grid">
         <div class="ph2-stat"><p class="psl">Avg monthly spend</p><p class="psv">€${fmt(avgSpend)}</p></div>
         <div class="ph2-stat"><p class="psl">Avg side income</p><p class="psv">€${fmt(avgSide)}</p><p class="pss">/mo across all Phase 2 years</p></div>
@@ -1725,7 +1740,8 @@ function buildPh2UI() {
       <p style="font-size:11px;color:var(--color-text-tertiary);margin:8px 0 4px">Adjust spend and side income per year:</p>`;
 
   ages.forEach(age => {
-    html += `<div class="yr-row"><p class="yr-label">Age ${age}</p>
+    const home = aptSaveAt(age);
+    html += `<div class="yr-row"><p class="yr-label">Age ${age}${aptMode() === 2 && age >= S['cop3-age'] ? ` <span style="color:var(--color-text-success);font-weight:400">🏠 effective €${fmt(Math.max(0, S[`p2s_${age}`] - home))}</span>` : ''}</p>
       <div class="row" style="margin:4px 0"><label>Monthly spend (€)</label><div class="stepper"><button onclick="step('p2s_${age}',-50)">−</button><span class="sval" id="p2s_${age}-v">${fmt(S[`p2s_${age}`])}</span><button onclick="step('p2s_${age}',50)">+</button></div></div>
       <div class="row" style="margin:4px 0"><label>Monthly side income (€)</label><div class="stepper"><button onclick="step('p2i_${age}',-50)">−</button><span class="sval" id="p2i_${age}-v">${fmt(S[`p2i_${age}`])}</span><button onclick="step('p2i_${age}',50)">+</button></div></div>
     </div>`;
@@ -1933,6 +1949,8 @@ function draw(silent) {
     '  ·  in year 1: €' + fmt(areInYear(0)) + (areInYear(1) ? '  ·  year 2: €' + fmt(areInYear(1)) : '');
   document.getElementById('ph3-label').textContent = S.pensionAge > 60 ? `Phase 3 — Winding down: age 60–${S.pensionAge-1}` : 'Phase 3 — none (pension from 60)';
   document.getElementById('ph4-label').textContent = `Phase 4 — Retirement: age ${S.pensionAge}+`;
+  document.getElementById('apt-note-ph3').textContent = aptPhaseNote(60, S.pensionAge - 1, S.spend2);
+  document.getElementById('apt-note-ph4').textContent = aptPhaseNote(S.pensionAge, Infinity, S.spend3);
   document.getElementById('pension-note').textContent = `French pension (base + complementary, net) from age ${S.pensionAge}, in today's euros`;
   document.getElementById('per-note').textContent = `Locked until age ${S.pensionAge} (pension age), never drawn early. Gains ~18.6% at exit (approximation).`;
   document.getElementById('lock-info').innerHTML =
@@ -2165,8 +2183,8 @@ function mgSummaries() {
   set('infl', S.infl + '%');
   set('age', 'Age ' + S.startAge);
   set('ph1', eur(S.salary) + ' · ' + S.areM + ' mo');
-  set('ph3', eur(S.spend2) + '/mo');
-  set('ph4', eur(S.spend3) + '/mo · ' + eur(S.retraite));
+  set('ph3', eur(S.spend2) + '/mo' + (aptPhaseNote(60, S.pensionAge - 1, null) ? ' 🏠' : ''));
+  set('ph4', eur(S.spend3) + '/mo · ' + eur(S.retraite) + (aptPhaseNote(S.pensionAge, Infinity, null) ? ' 🏠' : ''));
 }
 function initPhone() {
   // ⓘ per note: in the card header when there is one, otherwise on its own line

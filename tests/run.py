@@ -1370,8 +1370,21 @@ def fire_apartment_live_in(b):
             assert r1['home'] == (r0['age'] >= 55)
         assert live['rows'][0]['initTotal'] == off['rows'][0]['initTotal'], 'living in it: the apartment is not capital'
         assert (live['lastsUntil'] or 999) >= (off['lastsUntil'] or 999)
+        # Spending sections show it in the phase of the move-in age (display only), with the effective spend
+        note = lambda ph: ev(f"document.getElementById('apt-note-{ph}').textContent")
+        ev("Object.assign(S, {'cop3-age': 62, pensionAge: 64}); draw(true)")
+        n3, n4, eff = note('ph3'), note('ph4'), ev("fmt(Math.max(0, S.spend2 - aptSaveAt(62)))")
+        assert n3.startswith('🏠') and 'from 62' in n3 and f'effective €{eff}' in n3, n3
+        assert 'since 62' in n4 and '🏠' in ev("document.getElementById('mg-ph4-sum').textContent"), n4
+        assert 'from 62' not in ev("document.getElementById('ph2-container').textContent")
+        ev("S['cop3-age'] = 55; draw(true)")
+        assert 'from 55' in ev("document.getElementById('ph2-container').textContent") and 'since 55' in note('ph3')
+        ev("S['cop3-age'] = 70; draw(true)")
+        assert note('ph3') == '' and 'from 70' in note('ph4')
+        ev("S['cop3-age'] = 55; draw(true)")
         # Sell = the switch, as before: capital, no saving
         pg.click('#apt-m1')
+        assert ev("document.getElementById('apt-note-ph3').textContent + document.getElementById('apt-note-ph4').textContent") == ''
         sell = ev("simulate()")
         assert ev("[S['cop3-live'], document.getElementById('cb-cop3').checked]") == [0, True]
         assert sell['rows'][0]['initTotal'] > off['rows'][0]['initTotal'] and not any(r['home'] for r in sell['rows'])
