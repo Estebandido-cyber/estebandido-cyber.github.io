@@ -230,6 +230,16 @@
     background: none; border: 0; padding: 0 0 0 4px; margin: 0; cursor: pointer;
     color: var(--exc); font: inherit;
   }
+  /* Monthly Total: wider, with the month split by payment method (real figures, rounded) */
+  .mt-main { min-width: 230px; }
+  .mt-methods {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; align-self: stretch;
+    margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--border);
+    font-family: 'DM Mono', monospace; font-size: 11px;
+  }
+  .mt-m { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+  .mt-m-v { color: var(--text); }
+  .mt-m.zero, .mt-m.zero .mt-m-v { color: var(--text3); }
   .exc-boxes { display: flex; gap: 10px; margin-left: auto; }
   .exc-boxes[hidden] { display: none; }
   .exc-boxes:not([hidden]) + .month-total-badge { margin-left: 0; }
@@ -982,6 +992,10 @@
   }
   @media (max-width: 600px) {
     .exc-mode-btn { display: none; }
+    .mt-main { order: 1; flex: 0 0 100%; margin-left: 0; }
+    .mt-methods { grid-template-columns: repeat(4, 1fr); gap: 3px 10px; }
+    .mt-m { justify-content: flex-start; }
+    .exc-boxes { order: 2; }
     .entry-row.exc { box-shadow: none; }
     /* Header: logo + title row, then totals and buttons on full-width rows */
     .header-totals, .header-actions { flex: 0 0 100%; margin-left: 0; }
@@ -1619,9 +1633,10 @@
         <div class="exc-line"><span id="exc-month-sub"></span><button class="exc-clear" type="button" onclick="clearExc()" title="Clear all exceptional marks">✕</button></div>
       </div>
     </div>
-    <div class="month-total-badge">
+    <div class="month-total-badge mt-main">
       <div class="month-total-badge-label">Monthly Total</div>
       <div class="month-total-badge-value" id="month-total-badge">0,00 €</div>
+      <div class="mt-methods" id="mt-methods"></div>
     </div>
   </div>
 
@@ -2252,7 +2267,30 @@ function updateMonthTotal() {
   const t = getMonthTotal();
   const el = document.getElementById('month-total-badge');
   if (el) el.textContent = fmt(t);
+  updateMethodSplit();
   updateExcLines();
+}
+// Viewed month by payment method, in Settings order; entries whose method is gone go to "Other" (only when > 0)
+function monthByMethod() {
+  const prefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`;
+  const sums = {};
+  Object.keys(data).forEach(k => {
+    if (k.startsWith(prefix)) (data[k] || []).forEach(e => { sums[e.method] = (sums[e.method] || 0) + (parseFloat(e.amt) || 0); });
+  });
+  const rows = settings.methods.map(m => ({ abbr: m.abbr, color: m.color, v: sums[m.id] || 0 }));
+  const known = new Set(settings.methods.map(m => m.id));
+  const other = Object.keys(sums).filter(id => !known.has(id)).reduce((t, id) => t + sums[id], 0);
+  if (Math.abs(other) >= 0.005) rows.push({ abbr: 'Other', color: 'var(--text2)', v: other });
+  return rows;
+}
+function updateMethodSplit() {
+  const el = document.getElementById('mt-methods');
+  if (!el) return;
+  el.innerHTML = monthByMethod().map(r => {
+    const zero = Math.round(r.v) === 0;
+    return `<div class="mt-m${zero ? ' zero' : ''}"><span${zero ? '' : ` style="color:${escHtml(r.color)}"`}>● ${escHtml(r.abbr)}</span>` +
+           `<span class="mt-m-v">${Math.round(r.v).toLocaleString('fr-FR')} €</span></div>`;
+  }).join('');
 }
 
 function updateHeaderTotals() {

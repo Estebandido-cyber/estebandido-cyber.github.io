@@ -1657,6 +1657,36 @@ def xpenser_exceptional_what_if(b):
     ctx.close()
 
 @test
+def xpenser_month_by_payment_method(b):
+    """Monthly Total lists the viewed month by payment method (Settings order, rounded €);
+    a method no longer in Settings goes to 'Other'; unused methods show 0 € greyed; real figures only."""
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'XPENSE_TRACKER.html')
+    ev = pg.evaluate
+    assert wait_until(pg, lambda: ev("excReady"))
+    ev("""() => {
+        settings.methods = [{id: 'a', name: 'A', abbr: 'AA', color: '#5b9ef0'}, {id: 'b', name: 'B', abbr: 'BB', color: '#5cb88a'},
+                            {id: 'c', name: 'C', abbr: 'CC', color: '#a07ce0'}];
+        const n = new Date(), mk = d => getDateKey(n.getFullYear(), n.getMonth(), d);
+        const other = getDateKey(n.getFullYear(), (n.getMonth() + 1) % 12, 3);
+        data = {};
+        data[mk(1)] = [{cat: 'x', amt: '100.4', method: 'a'}, {cat: 'y', amt: '20.2', method: 'b'}];
+        data[mk(2)] = [{cat: 'z', amt: '1000', method: 'a'}, {cat: 'old', amt: '7.5', method: 'gone'}];
+        data[other] = [{cat: 'w', amt: '999', method: 'c'}];
+        renderMonth(); }""")
+    rows = ev("""[...document.querySelectorAll('#mt-methods .mt-m')].map(r => [r.children[0].textContent.replace('● ', ''),
+               r.children[1].textContent.replace(/[\u202f\xa0 ]/g, ''), r.classList.contains('zero')])""")
+    assert rows == [['AA', '1100€', False], ['BB', '20€', False], ['CC', '0€', True], ['Other', '8€', False]], rows
+    total = float(pg.inner_text('#month-total-badge').replace('\u202f', '').replace('\xa0', '').replace(' ', '').replace('€', '').replace(',', '.'))
+    assert abs(total - (100.4 + 20.2 + 1000 + 7.5)) < 0.01
+    exact = ev("monthByMethod().reduce((t, r) => t + r.v, 0)")
+    assert abs(exact - total) < 0.01, 'split sums to the month total'
+    ev("excl.add(Object.values(data)[0][0]); updateMonthTotal()")      # exceptional marks don't change it
+    assert ev("monthByMethod()[0].v") == 1100.4
+    assert not errs, errs
+    ctx.close()
+
+@test
 def hub_tracker_summary_without_year_income(b):
     P = periods_now(); worker = FakeWorker(); seed_hub(worker, P)
     del worker.meta['xpenser']['hub']['yInc']   # saved before yInc existed
