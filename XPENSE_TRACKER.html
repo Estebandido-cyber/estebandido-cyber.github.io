@@ -251,6 +251,7 @@
     letter-spacing: 1px; text-transform: uppercase; padding: 8px 12px; cursor: pointer;
   }
   .exc-mode-btn.on { border-color: var(--exc); color: var(--exc); }
+  #weeks-all-btn.on { border-color: var(--accent); color: var(--accent); }
   .entry-row.exc { opacity: 0.45; box-shadow: inset 2px 0 0 var(--exc); }
   .ev-exc {
     font-size: 9px; color: var(--exc); border: 1px solid var(--exc);
@@ -1008,6 +1009,7 @@
   }
   @media (max-width: 600px) {
     .exc-mode-btn { display: none; }
+    #weeks-all-btn { display: inline-block; margin-left: auto; padding: 8px 10px; }
     .mt-main { order: 1; flex: 0 0 100%; margin-left: 0; }
     .mt-methods { grid-template-columns: repeat(4, 1fr); gap: 3px 10px; }
     .mt-m { justify-content: flex-start; }
@@ -1636,6 +1638,7 @@
     <button class="month-nav-btn" onclick="changeMonth(-1)">‹</button>
     <div class="month-label" id="month-label">—</div>
     <button class="month-nav-btn" onclick="changeMonth(1)">›</button>
+    <button class="exc-mode-btn" id="weeks-all-btn" type="button" onclick="toggleAllWeeks()" title="Expand or collapse every week (stays while you change month)">▾ All weeks</button>
     <button class="exc-mode-btn" id="exc-mode-btn" type="button" onclick="toggleExcMode()" title="Tap entries to leave them out of a what-if total (not saved)">⊘ Exceptional</button>
     <div class="exc-boxes" id="exc-boxes" hidden>
       <div class="month-total-badge exc-box">
@@ -2057,12 +2060,12 @@ function renderMonth() {
 
     block.innerHTML = `
       <div class="week-header ${wi % 2 === 0 ? 'alt' : ''}" onclick="toggleWeek(${wi})">
-        <span class="week-chevron ${isCurrentWeek ? 'open' : ''}" id="wchev-${wi}">▶</span>
+        <span class="week-chevron ${isCurrentWeek || weeksAllOpen ? 'open' : ''}" id="wchev-${wi}">▶</span>
         <span class="week-label">Week ${wi + 1}</span>
         <span class="week-date-range">${rangeStr}</span>
         <span class="week-total" id="week-total-${wi}">${fmt(weekTotal)}</span>
       </div>
-      <div class="week-body ${isCurrentWeek ? 'open' : ''}" id="week-body-${wi}">
+      <div class="week-body ${isCurrentWeek || weeksAllOpen ? 'open' : ''}" id="week-body-${wi}">
         <div class="days-grid" id="days-grid-${wi}"></div>
       </div>
     `;
@@ -2478,6 +2481,17 @@ function toggleBreakdown() {
 // ═══════════════════════════════════════════════
 // WEEK TOGGLE
 // ═══════════════════════════════════════════════
+// "All weeks" button: expands/collapses every week; while on, every month opens with all weeks expanded.
+// In memory only (back to the default — current week open — after a reload).
+let weeksAllOpen = false;
+function toggleAllWeeks() {
+  weeksAllOpen = !weeksAllOpen;
+  document.querySelectorAll('.week-body').forEach(b => b.classList.toggle('open', weeksAllOpen));
+  document.querySelectorAll('[id^="wchev-"]').forEach(c => c.classList.toggle('open', weeksAllOpen));
+  const btn = document.getElementById('weeks-all-btn');
+  btn.textContent = weeksAllOpen ? '▴ All weeks' : '▾ All weeks';
+  btn.classList.toggle('on', weeksAllOpen);
+}
 function toggleWeek(wi) {
   const body = document.getElementById(`week-body-${wi}`);
   const chev = document.getElementById(`wchev-${wi}`);

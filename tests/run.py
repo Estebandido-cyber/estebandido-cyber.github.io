@@ -1746,6 +1746,25 @@ def xpenser_recurring_keywords(b):
     ctx.close()
 
 @test
+def xpenser_all_weeks_toggle(b):
+    """'All weeks' expands/collapses every week of the month and stays on across month changes."""
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'XPENSE_TRACKER.html')
+    ev = pg.evaluate
+    for w, h in ((1070, 596), (411, 784)):
+        pg.set_viewport_size({'width': w, 'height': h}); pg.wait_for_timeout(100)
+        assert pg.is_visible('#weeks-all-btn'), w
+    opened = lambda: ev("[...document.querySelectorAll('.week-body')].map(b => b.classList.contains('open'))")
+    assert not all(opened())
+    pg.click('#weeks-all-btn'); assert all(opened())
+    ev("changeMonth(-1)"); assert all(opened()), 'stays on in another month'
+    ev("changeMonth(-1)"); assert all(opened())
+    pg.click('#weeks-all-btn'); assert not any(opened())
+    ev("changeMonth(2)"); assert opened().count(True) == 1, 'back to default: current week open'
+    assert not errs, errs
+    ctx.close()
+
+@test
 def hub_tracker_summary_without_year_income(b):
     P = periods_now(); worker = FakeWorker(); seed_hub(worker, P)
     del worker.meta['xpenser']['hub']['yInc']   # saved before yInc existed
