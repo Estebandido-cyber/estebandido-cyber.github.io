@@ -846,7 +846,7 @@
   /* ─── RECURRING (top keywords of the viewed month) ─── */
   .rc-body { display:none; padding:16px; }
   .rc-body.open { display:block; }
-  .rc-grid { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:10px; }
+  .rc-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
   .rc-card { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:4px; min-width:0; }
   .rc-name { font-size:10px; letter-spacing:1.5px; text-transform:uppercase; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .rc-val { font-family:'Syne',sans-serif; font-size:19px; font-weight:700; white-space:nowrap; }
@@ -855,9 +855,9 @@
   .rc-bar > div { height:100%; border-radius:2px; }
   .rc-delta { font-family:'DM Mono',monospace; font-size:10px; white-space:nowrap; }
   .rc-delta.up { color:var(--red); } .rc-delta.down { color:var(--green); } .rc-delta.same { color:var(--text3); }
-  .rc-others { margin-top:10px; font-family:'DM Mono',monospace; font-size:11px; color:var(--text3); }
+  .rc-others { margin-top:10px; padding:8px 12px; border:1px dashed var(--border2); border-radius:8px; font-family:'DM Mono',monospace; font-size:12px; color:var(--text2); }
+  .rc-others b { color:var(--text); font-weight:500; }
   .rc-empty { font-family:'DM Mono',monospace; font-size:11px; color:var(--text3); }
-  @media (max-width: 1000px) { .rc-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 600px)  { .rc-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .rc-body { padding:12px; } }
   .cf-section { background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:24px; overflow:hidden; }
   .cf-hdr { padding:12px 16px; display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; border-bottom:1px solid transparent; transition:background .15s,border-color .2s; background: rgba(240, 192, 96, 0.06); }
@@ -2300,9 +2300,9 @@ function updateMonthTotal() {
 // ── Recurring: entries grouped by keyword = first word of the item (case/accents ignored,
 // leading articles skipped). A keyword needs ≥ 2 entries in the month; top RC_N by total get a card,
 // the rest (smaller keywords, one-offs, unnamed) is "Others". Real figures.
-const RC_N = 6;
+const RC_N = 8;
 const RC_SKIP = new Set(['le', 'la', 'les', 'l', 'un', 'une', 'des', 'du', 'de', 'el', 'los', 'las', 'the', 'a']);
-const RC_COLORS = ['#f0c060', '#5b9ef0', '#5cb88a', '#a07ce0', '#ff8c6b', '#4fc3c3'];
+const RC_COLORS = ['#f0c060', '#5b9ef0', '#5cb88a', '#a07ce0', '#ff8c6b', '#4fc3c3', '#e879a8', '#9ccc65'];
 function rcKeyword(cat) {
   const words = (cat || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .split(/[^a-z0-9]+/).filter(Boolean);
@@ -2365,7 +2365,7 @@ function rcRender() {
       `<div class="rc-bar"><div style="width:${pct}%;background:${RC_COLORS[i]}"></div></div>` +
       `<div class="rc-delta ${cls}">${delta}</div></div>`;
   }).join('') + '</div>' +
-  (r.othersN > 0 ? `<div class="rc-others">Others: ${eur(r.others)} in ${r.othersN} ${r.othersN === 1 ? 'entry' : 'entries'}</div>` : '');
+  (r.othersN > 0 ? `<div class="rc-others">Others: <b>${eur(r.others)}</b> in ${r.othersN} ${r.othersN === 1 ? 'entry' : 'entries'}</div>` : '');
 }
 // Viewed month by payment method, in Settings order; entries whose method is gone go to "Other" (only when > 0)
 function monthByMethod() {
