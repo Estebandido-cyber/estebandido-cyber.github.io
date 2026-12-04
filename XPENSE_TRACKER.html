@@ -843,6 +843,22 @@
   .drive-status-bar.working { color:var(--accent); }
 
   /* ─── CASHFLOW ─── */
+  /* ─── RECURRING (top keywords of the viewed month) ─── */
+  .rc-body { display:none; padding:16px; }
+  .rc-body.open { display:block; }
+  .rc-grid { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:10px; }
+  .rc-card { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .rc-name { font-size:10px; letter-spacing:1.5px; text-transform:uppercase; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rc-val { font-family:'Syne',sans-serif; font-size:19px; font-weight:700; white-space:nowrap; }
+  .rc-meta { font-family:'DM Mono',monospace; font-size:10px; color:var(--text3); }
+  .rc-bar { height:4px; border-radius:2px; background:var(--surface3); overflow:hidden; }
+  .rc-bar > div { height:100%; border-radius:2px; }
+  .rc-delta { font-family:'DM Mono',monospace; font-size:10px; white-space:nowrap; }
+  .rc-delta.up { color:var(--red); } .rc-delta.down { color:var(--green); } .rc-delta.same { color:var(--text3); }
+  .rc-others { margin-top:10px; font-family:'DM Mono',monospace; font-size:11px; color:var(--text3); }
+  .rc-empty { font-family:'DM Mono',monospace; font-size:11px; color:var(--text3); }
+  @media (max-width: 1000px) { .rc-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 600px)  { .rc-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .rc-body { padding:12px; } }
   .cf-section { background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:24px; overflow:hidden; }
   .cf-hdr { padding:12px 16px; display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; border-bottom:1px solid transparent; transition:background .15s,border-color .2s; background: rgba(240, 192, 96, 0.06); }
   .cf-hdr:hover { background: rgba(240, 192, 96, 0.11); }
@@ -1640,6 +1656,16 @@
     </div>
   </div>
 
+  <!-- Recurring: top keywords of the viewed month -->
+  <div class="cf-section rc-section">
+    <div class="cf-hdr open" id="rc-hdr" onclick="rcToggle()">
+      <span class="week-chevron open" id="rc-chev">&#9658;</span>
+      <span class="cf-title">Recurring Expenses</span>
+      <span class="cf-hint" id="rc-hint"></span>
+    </div>
+    <div class="rc-body open" id="rc-body"></div>
+  </div>
+
   <!-- Cashflow -->
   <div class="cf-section">
     <div class="cf-hdr" id="cf-hdr" onclick="cfToggle()">
@@ -2269,6 +2295,77 @@ function updateMonthTotal() {
   if (el) el.textContent = fmt(t);
   updateMethodSplit();
   updateExcLines();
+  rcRender();
+}
+// ── Recurring: entries grouped by keyword = first word of the item (case/accents ignored,
+// leading articles skipped). A keyword needs ≥ 2 entries in the month; top RC_N by total get a card,
+// the rest (smaller keywords, one-offs, unnamed) is "Others". Real figures.
+const RC_N = 6;
+const RC_SKIP = new Set(['le', 'la', 'les', 'l', 'un', 'une', 'des', 'du', 'de', 'el', 'los', 'las', 'the', 'a']);
+const RC_COLORS = ['#f0c060', '#5b9ef0', '#5cb88a', '#a07ce0', '#ff8c6b', '#4fc3c3'];
+function rcKeyword(cat) {
+  const words = (cat || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .split(/[^a-z0-9]+/).filter(Boolean);
+  return words.find(w => !RC_SKIP.has(w)) || '';
+}
+function rcLabel(cat, key) {
+  const w = (cat || '').split(/\s+/).find(x => rcKeyword(x) === key) || key;
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+function rcMonth(y, m, maxDay) {
+  const prefix = `${y}-${String(m + 1).padStart(2, '0')}-`;
+  const groups = {}; let total = 0, count = 0;
+  Object.keys(data).forEach(k => {
+    if (!k.startsWith(prefix) || parseInt(k.slice(8), 10) > maxDay) return;
+    (data[k] || []).forEach(e => {
+      const amt = parseFloat(e.amt) || 0;
+      if (!amt) return;
+      total += amt; count++;
+      const key = rcKeyword(e.cat);
+      if (!key) return;
+      const g = groups[key] || (groups[key] = { key, label: rcLabel(e.cat, key), total: 0, n: 0 });
+      g.total += amt; g.n++;
+    });
+  });
+  return { groups, total, count };
+}
+function rcCompute() {
+  const now = new Date();
+  const isCurrent = currentYear === now.getFullYear() && currentMonth === now.getMonth();
+  const cap = isCurrent ? now.getDate() : 31;              // compare against the previous month up to the same day
+  const cur = rcMonth(currentYear, currentMonth, 31);
+  const py = currentMonth === 0 ? currentYear - 1 : currentYear, pm = currentMonth === 0 ? 11 : currentMonth - 1;
+  const prev = rcMonth(py, pm, cap);
+  const top = Object.values(cur.groups).filter(g => g.n >= 2)
+    .sort((a, b) => b.total - a.total || a.key.localeCompare(b.key)).slice(0, RC_N)
+    .map(g => ({ ...g, prev: prev.groups[g.key] ? prev.groups[g.key].total : 0 }));
+  const inTop = top.reduce((t, g) => t + g.total, 0);
+  return { top, total: cur.total, others: cur.total - inTop, othersN: cur.count - top.reduce((t, g) => t + g.n, 0),
+           prevName: MONTH_NAMES[pm].slice(0, 3).toLowerCase() + '.' };
+}
+function rcToggle() {
+  ['rc-body', 'rc-chev', 'rc-hdr'].forEach(id => document.getElementById(id).classList.toggle('open'));
+}
+function rcRender() {
+  const body = document.getElementById('rc-body');
+  if (!body) return;
+  const r = rcCompute();
+  const eur = n => Math.round(n).toLocaleString('fr-FR') + ' €';
+  document.getElementById('rc-hint').textContent = r.top.length ? eur(r.total - r.others) : '';
+  if (!r.top.length) { body.innerHTML = '<div class="rc-empty">No repeated items this month yet.</div>'; return; }
+  body.innerHTML = '<div class="rc-grid">' + r.top.map((g, i) => {
+    const pct = r.total > 0 ? Math.round(g.total / r.total * 100) : 0;
+    const d = Math.round(g.total - g.prev);
+    const cls = d > 0 ? 'up' : d < 0 ? 'down' : 'same';
+    const delta = d === 0 ? `= vs ${r.prevName}` : `${d > 0 ? '↑ +' : '↓ −'}${Math.abs(d).toLocaleString('fr-FR')} € vs ${r.prevName}`;
+    return `<div class="rc-card" data-key="${escHtml(g.key)}">` +
+      `<div class="rc-name">${escHtml(g.label)}</div>` +
+      `<div class="rc-val" style="color:${RC_COLORS[i]}">${eur(g.total)}</div>` +
+      `<div class="rc-meta">×${g.n} · ${pct}%</div>` +
+      `<div class="rc-bar"><div style="width:${pct}%;background:${RC_COLORS[i]}"></div></div>` +
+      `<div class="rc-delta ${cls}">${delta}</div></div>`;
+  }).join('') + '</div>' +
+  (r.othersN > 0 ? `<div class="rc-others">Others: ${eur(r.others)} in ${r.othersN} ${r.othersN === 1 ? 'entry' : 'entries'}</div>` : '');
 }
 // Viewed month by payment method, in Settings order; entries whose method is gone go to "Other" (only when > 0)
 function monthByMethod() {

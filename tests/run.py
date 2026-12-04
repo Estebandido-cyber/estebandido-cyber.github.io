@@ -1687,6 +1687,63 @@ def xpenser_month_by_payment_method(b):
     ctx.close()
 
 @test
+def xpenser_recurring_keywords(b):
+    """Recurring: entries grouped by first word (case/accents ignored, leading articles skipped); a keyword
+    needs ≥ 2 entries in the viewed month; top 6 by total get a card, the rest is 'Others' (cards + Others =
+    month total); delta vs the previous month up to the same day (whole month for past months)."""
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'XPENSE_TRACKER.html')
+    ev = pg.evaluate
+    assert wait_until(pg, lambda: ev("excReady"))
+    assert ev("[rcKeyword('Mercado Carrefour'), rcKeyword('mércado lidl'), rcKeyword('Le Bistrot'), rcKeyword('  '), rcKeyword('Lunch'), rcKeyword('Resto Pizza')]") \
+        == ['mercado', 'mercado', 'bistrot', '', 'lunch', 'resto']
+    ev("""() => {
+        currentYear = 2025; currentMonth = 5;                 // June 2025 (a past month: whole-month comparison)
+        const m = 'm2'; data = {
+          '2025-06-02': [{cat: 'Mercado Carrefour', amt: '50', method: m}, {cat: 'Lunch Pret', amt: '12', method: m}],
+          '2025-06-09': [{cat: 'mercado Lidl', amt: '30', method: m}, {cat: 'Lunch', amt: '10', method: m},
+                         {cat: 'Resto Pizza', amt: '60', method: m}, {cat: 'Resto', amt: '40', method: m}],
+          '2025-06-15': [{cat: 'Factura EDF', amt: '70', method: m}, {cat: 'Factura Netflix', amt: '15', method: m},
+                         {cat: 'Amazon cable', amt: '9', method: m}, {cat: 'Amazon libro', amt: '11', method: m},
+                         {cat: 'Bar Florian', amt: '8', method: m}, {cat: 'bar', amt: '6', method: m},
+                         {cat: 'Uber', amt: '5', method: m}, {cat: 'uber', amt: '4', method: m},
+                         {cat: 'Concierto', amt: '300', method: m}, {cat: '', amt: '3', method: m}],
+          '2025-05-03': [{cat: 'Mercado', amt: '100', method: m}, {cat: 'Resto', amt: '100', method: m}],
+          '2025-05-30': [{cat: 'Factura', amt: '85', method: m}],
+        };
+        renderMonth(); }""")
+    r = ev("rcCompute()")
+    keys = [g['key'] for g in r['top']]
+    assert keys == ['resto', 'factura', 'mercado', 'lunch', 'amazon', 'bar'], keys   # Uber (9) is 7th; Concierto once
+    assert round(r['top'][0]['total'], 2) == 100 and r['top'][0]['n'] == 2
+    assert round(r['others'], 2) == 312 and r['othersN'] == 4, (r['others'], r['othersN'])   # uber×2 + concierto + unnamed
+    assert abs(sum(g['total'] for g in r['top']) + r['others'] - r['total']) < 0.01
+    prev = {g['key']: g['prev'] for g in r['top']}
+    assert prev['mercado'] == 100 and prev['resto'] == 100 and prev['factura'] == 85 and prev['lunch'] == 0
+    cards = pg.locator('#rc-body .rc-card')
+    assert cards.count() == 6 and pg.is_visible('#rc-body')
+    first = cards.nth(0).text_content().replace('\u202f', ' ').replace('\xa0', ' ')
+    assert ev("rcCompute().top[0].label") == 'Resto' and '100 €' in first and '×2' in first and '= vs may.' in first, first
+    merc = pg.locator('#rc-body .rc-card[data-key="mercado"]').inner_text()
+    assert '↓ −20 € vs may.' in merc, merc
+    assert 'Others: 312 € in 4 entries' in pg.inner_text('#rc-body').replace('\u202f', ' ').replace('\xa0', ' ')
+    # Current month: the previous month only counts up to today's day number
+    ev("""() => {
+        const n = new Date(); currentYear = n.getFullYear(); currentMonth = n.getMonth();
+        const pY = currentMonth ? currentYear : currentYear - 1, pM = currentMonth ? currentMonth - 1 : 11;
+        const m = 'm2', day = n.getDate();
+        data = {};
+        data[getDateKey(currentYear, currentMonth, 1)] = [{cat: 'Lunch', amt: '10', method: m}, {cat: 'Lunch', amt: '10', method: m}];
+        data[getDateKey(pY, pM, 1)] = [{cat: 'Lunch', amt: '7', method: m}];
+        if (day < 28) data[getDateKey(pY, pM, 28)] = [{cat: 'Lunch', amt: '500', method: m}];
+        renderMonth(); }""")
+    assert ev("rcCompute().top[0].prev") == 7, 'previous month capped at the same day'
+    # Collapsible, open by default
+    pg.click('#rc-hdr'); assert not pg.is_visible('#rc-body'); pg.click('#rc-hdr'); assert pg.is_visible('#rc-body')
+    assert not errs, errs
+    ctx.close()
+
+@test
 def hub_tracker_summary_without_year_income(b):
     P = periods_now(); worker = FakeWorker(); seed_hub(worker, P)
     del worker.meta['xpenser']['hub']['yInc']   # saved before yInc existed
