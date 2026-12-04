@@ -13,6 +13,7 @@
  *   GET  /ath?ticker=XXX      → { ticker, currency, ath, athDate, close, closeDate, first, n }
  *                               all-time high of the daily CLOSES over the full history,
  *                               confirmed closes only (today's bar is never used)
+ *   GET  /history?ticker=XXX  → { ticker, currency, d: [dates], c: [closes] } same confirmed daily closes (LUKAS chart)
  *   GET  /backups/<key>       → { key, dates: ['YYYY-MM-DD', …] } newest first
  *   GET  /backups/<key>/<date>→ the backed-up JSON for that day
  *   GET  /hub                 → { <key>: { hub, savedAt } } for every widget (Hub tiles)
@@ -92,7 +93,8 @@ function yahooChart(ticker, query) {
     cf: { cacheTtl: 0 },   // never reuse a stored Yahoo response: the URL is the same every day, so an edge copy
   });                      // could be yesterday's and lag the close by a day. The computed result is cached instead.
 }
-function athFromChart(json, ticker, nowMs = Date.now()) {
+// Confirmed daily closes (date-ordered): today's bar (exchange date) and empty/zero closes dropped
+function confirmedCloses(json, nowMs = Date.now()) {
   const res = json && json.chart && json.chart.result && json.chart.result[0];
   if (!res) return null;
   const meta = res.meta || {}, ts = res.timestamp || [];
@@ -100,21 +102,31 @@ function athFromChart(json, ticker, nowMs = Date.now()) {
   const off = Number(meta.gmtoffset) || 0;                       // bars start at the session open: an hour of DST drift can't change the date
   const day = sec => new Date((sec + off) * 1000).toISOString().slice(0, 10);
   const today = day(Math.floor(nowMs / 1000));
-  let ath = -Infinity, athDate = null, last = null, lastDate = null, first = null, n = 0;
+  const d = [], c = [];
   for (let i = 0; i < ts.length; i++) {
-    const c = close[i];
-    if (typeof c !== 'number' || !isFinite(c) || c <= 0) continue;
-    const d = day(ts[i]);
-    if (d >= today) continue;                                     // not a confirmed close yet
-    if (!first) first = d;
-    n++;
-    if (c > ath) { ath = c; athDate = d; }
-    last = c; lastDate = d;
+    const v = close[i];
+    if (typeof v !== 'number' || !isFinite(v) || v <= 0) continue;
+    const dd = day(ts[i]);
+    if (dd >= today) continue;                                    // not a confirmed close yet
+    if (d.length && dd <= d[d.length - 1]) { if (dd === d[d.length - 1]) c[c.length - 1] = v; continue; }
+    d.push(dd); c.push(v);
   }
-  if (!n) return null;
-  return { ticker, currency: meta.currency || null, ath, athDate, close: last, closeDate: lastDate, first, n };
+  return d.length ? { currency: meta.currency || null, d, c } : null;
 }
-async function athFor(ticker) {
+function athFromChart(json, ticker, nowMs = Date.now()) {
+  const s = confirmedCloses(json, nowMs);
+  if (!s) return null;
+  let ath = -Infinity, athDate = null;
+  s.c.forEach((v, i) => { if (v > ath) { ath = v; athDate = s.d[i]; } });
+  const n = s.d.length;
+  return { ticker, currency: s.currency, ath, athDate, close: s.c[n - 1], closeDate: s.d[n - 1], first: s.d[0], n };
+}
+// Full series for LUKAS's chart: { ticker, currency, d: ['YYYY-MM-DD'…], c: [close…] }, closes rounded to 4 decimals
+function historyFromChart(json, ticker, nowMs = Date.now()) {
+  const s = confirmedCloses(json, nowMs);
+  return s ? { ticker, currency: s.currency, d: s.d, c: s.c.map(v => Math.round(v * 1e4) / 1e4) } : null;
+}
+async function athFor(ticker, build = athFromChart) {
   let r = await yahooChart(ticker, 'interval=1d&range=max');
   let json = r.ok ? await r.json() : null;
   const gran = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta && json.chart.result[0].meta.dataGranularity;
@@ -124,7 +136,7 @@ async function athFor(ticker) {
     json = r.ok ? await r.json() : null;
   }
   if (!json) return { status: r.status === 404 ? 404 : 502, body: 'Upstream ' + r.status };
-  const out = athFromChart(json, ticker);
+  const out = build(json, ticker);
   return out ? { status: 200, body: JSON.stringify(out) } : { status: 502, body: 'No daily closes' };
 }
 
@@ -174,15 +186,16 @@ export default {
     }
 
     // ── All-time high (daily closes, full history) for Lukas ──
-    if (url.pathname === '/ath') {
+    if (url.pathname === '/ath' || url.pathname === '/history') {
       const ticker = url.searchParams.get('ticker') || '';
       if (!TICKER_RE.test(ticker)) return new Response('Bad ticker', { status: 400, headers: CORS });
+      const kind = url.pathname.slice(1);
       const cache = typeof caches !== 'undefined' ? caches.default : null;
-      const cacheKey = new Request(`https://ath.cache/${encodeURIComponent(ticker)}/${today()}`);   // a new day always recomputes
+      const cacheKey = new Request(`https://${kind}.cache/${encodeURIComponent(ticker)}/${today()}`);   // a new day always recomputes
       const hit = cache && await cache.match(cacheKey);
       if (hit) return new Response(await hit.text(), { headers: { ...CORS, 'Content-Type': 'application/json' } });
       let out;
-      try { out = await athFor(ticker); } catch (e) { out = { status: 502, body: 'Upstream error' }; }
+      try { out = await athFor(ticker, kind === 'ath' ? athFromChart : historyFromChart); } catch (e) { out = { status: 502, body: 'Upstream error' }; }
       if (out.status === 200 && cache) {
         await cache.put(cacheKey, new Response(out.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ATH_TTL}` } }));
       }

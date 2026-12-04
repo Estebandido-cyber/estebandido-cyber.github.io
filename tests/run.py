@@ -78,7 +78,7 @@ def wait_until(pg, fn, timeout=6.0):
 
 class FakeWorker:
     """Mock of worker/widgets-sync.js: /data/<key>, and /hub built from each save's `hub` (KV metadata)."""
-    def __init__(self): self.store, self.meta, self.log, self.offline, self.max_body, self.ath = {}, {}, [], False, None, {}
+    def __init__(self): self.store, self.meta, self.log, self.offline, self.max_body, self.ath, self.hist = {}, {}, [], False, None, {}, {}
     def save_meta(self, k, body):
         try: obj = json.loads(body or '')
         except Exception: obj = None
@@ -104,9 +104,10 @@ class FakeWorker:
                 return route.fulfill(status=200, body='OK', headers=CORS)
             return route.fulfill(status=200, body=self.store.get(k, '{}'), headers=JSONH)
         if path == '/hub': return route.fulfill(status=200, body=json.dumps(self.meta), headers=JSONH)
-        if path == '/ath':                                           # LUKAS: { ticker: /ath response } set by the test
+        if path in ('/ath', '/history'):                            # LUKAS: { ticker: response } set by the test
             t = urllib.parse.parse_qs(urllib.parse.urlparse(rq.url).query).get('ticker', [''])[0]
-            if t in self.ath: return route.fulfill(status=200, body=json.dumps({'ticker': t, **self.ath[t]}), headers=JSONH)
+            src = self.ath if path == '/ath' else self.hist
+            if t in src: return route.fulfill(status=200, body=json.dumps({'ticker': t, **src[t]}), headers=JSONH)
             return route.fulfill(status=502, body='Upstream', headers=CORS)
         return route.fulfill(status=200, body='{}', headers=JSONH)   # /price etc.
     def posted(self, k): return json.loads(self.store[k]) if k in self.store else None
@@ -1887,6 +1888,48 @@ def lukas_ath_zone_and_action_rules(b):
                                   and worker.posted('lukas-flow').get('ath_reset_at'), 6), worker.posted('lukas-flow')
     ev("mergeAthState({'WPEA.PA': {v: 7, d: '2020-01-01', c: 6, cd: '2026-12-01'}}, '2099-01-01T00:00:00Z')")
     assert ev("ATH['WPEA.PA'].v") == 7, 'a newer reset from another device replaces the ATHs'
+    assert not errs, errs
+    ctx.close()
+
+@test
+def lukas_chart_returns_net_of_flows_and_history(b):
+    worker = FakeWorker()
+    worker.hist = {'WPEA.PA': {'currency': 'EUR', 'd': ['2026-12-01', '2026-12-02', '2026-12-03'], 'c': [10, 11, 12]}}
+    ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'lukas_analyzer.html'); ev = pg.evaluate
+    near = lambda a, b: abs(a - b) < 1e-9
+    # Performance net of money in/out: price move, deposit, sale into the cushion, spending from the cushion
+    hist = [['2026-12-04', 10000, 8000, {'A': [100, 10]}, 1],      # value 11 000
+            ['2026-12-05', 10000, 8000, {'A': [100, 11]}, 2],      # +100 from the price
+            ['2026-12-06', 15000, 13000, {'A': [100, 11]}, 3],     # +5 000 deposit: not a return
+            ['2026-12-07', 15600, 13600, {'A': [50, 12]}, 4],      # +100 from the price, then 50 sold @ 12 into the safe side
+            ['2026-12-08', 13600, 11600, {'A': [50, 12]}, 5]]      # -2 000 spent from the cushion: not a return
+    r = ev("h => pfReturns(h)", hist)
+    want = [0, 11100 / 11000 - 1, 11100 / 11000 - 1, (11100 / 11000) * (16200 / 16100) - 1, (11100 / 11000) * (16200 / 16100) - 1]
+    assert [x['d'] for x in r] == [h[0] for h in hist] and all(near(x['cum'], w) for x, w in zip(r, want)), r
+    dd = ev("drawdownSeries([10, 12, 9, 12.6, 6.3])")
+    assert all(near(a, b) for a, b in zip(dd, [0, 0, -0.25, 0, -0.5])), dd
+    # Aligned data: the portfolio line starts on the WPEA line at its first day, then moves by its own return
+    D = ev("() => athChartData({d: ['2026-12-01', '2026-12-02', '2026-12-03'], c: [10, 11, 12]},"
+           " [['2026-12-02', 1000, 0, {A: [100, 100]}, 1], ['2026-12-04', 1000, 0, {A: [100, 101]}, 2]])")
+    assert D['labels'] == ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'], D['labels']
+    assert [None if v is None else round(v, 6) for v in D['wpea']] == [0, 10, 20, None], D['wpea']
+    assert D['port'][0] is None and near(D['port'][1], 10) and D['port'][2] is None, D['port']
+    assert near(D['port'][3], (1.1 * (1 + 100 / 11000) - 1) * 100), D['port']
+    assert near(D['own'][3], 100 / 11000 * 100) and D['dd'][:3] == [0, 0, 0] and D['dd'][3] is None, D
+    # History from the Worker draws the charts; a priced render records today's snapshot, which syncs
+    assert wait_until(pg, lambda: ev("window._cAthMain && window._cAthMain.data.labels.length") == 3), ev("WPEA_HIST")
+    assert ev("window._cAthDD.options.scales.y.min") <= -20
+    ev("() => { LIVRETS[0].value = 7000; LIVRETS[1].value = 2000; FONDS_EUROS[0].value = 1000; CASH = 500;"
+       " recordPfDay([{ticker: 'WPEA.PA', shares: 100, value: 650}, {ticker: 'X', shares: 0, value: 0}]); debouncedCloudSave(); }")
+    today = ev("parisToday()")
+    e = ev("PF_HIST[PF_HIST.length - 1]")
+    assert e[:4] == [today, 10500, 10000, {'WPEA.PA': [100, 6.5]}], e
+    assert wait_until(pg, lambda: ((worker.posted('lukas-flow') or {}).get('pf_hist') or [[None]])[-1][0] == today, 6), worker.posted('lukas-flow')
+    # Merge across devices: union by date, the newer write of a day wins
+    ev("() => { PF_HIST = [['2026-12-01', 1, 1, {}, 50], ['2026-12-02', 2, 2, {}, 10]];"
+       " mergePfHist([['2026-12-01', 9, 9, {}, 40], ['2026-12-02', 8, 8, {}, 60], ['2026-12-03', 7, 7, {}, 5], ['bad']]); }")
+    assert ev("PF_HIST.map(e => [e[0], e[1]])") == [['2026-12-01', 1], ['2026-12-02', 8], ['2026-12-03', 7]], ev("PF_HIST")
     assert not errs, errs
     ctx.close()
 

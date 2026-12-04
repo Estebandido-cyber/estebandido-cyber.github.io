@@ -224,6 +224,16 @@
   .ath-info-row { border: 1px dashed var(--border); border-radius: 6px; padding: 6px 10px; font-size: 11px; min-width: 0; }
   .ath-info-row b { color: #9aa0ad; font-weight: 500; }
   .ath-info-ath { display: block; }
+  .ath-charts { margin-top: 16px; }
+  .ath-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
+  .ath-chart-head .ath-info-tag { margin: 0; }
+  .ath-chart-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+  .ath-chart-legend i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 5px; }
+  .ath-chart-box { position: relative; height: 200px; }
+  .ath-dd-box { position: relative; height: 90px; }
+  .ath-cu-box { position: relative; height: 100px; }
+  .ath-chart-note { font-size: 10px; color: #6b7280; margin-top: 4px; }
+  @media (max-width: 600px) { .ath-chart-box { height: 170px; } }
   .ath-info-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #6b7280; margin: 12px 0 0; }
   @media (max-width: 900px)  { .ath-grid { grid-template-columns: 1fr 1fr; } .ath-grid .ath-box:last-child { grid-column: 1 / -1; } .ath-info { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 600px)  { .ath-grid { grid-template-columns: 1fr; } .ath-info { grid-template-columns: 1fr; gap: 4px; } .ath-big { font-size: 22px; }
@@ -395,6 +405,15 @@
     </div>
     <div class="ath-info-tag">Solo información · no cambian la zona ni la acción</div>
     <div class="ath-info" id="athInfo"></div>
+    <div class="ath-charts">
+      <div class="ath-chart-head"><div class="ath-info-tag">Evolución · WPEA vs portafolio (sin aportaciones)</div><div class="ath-chart-legend" id="athLegend"></div></div>
+      <div class="ath-chart-box"><canvas id="chartAthMain"></canvas></div>
+      <div class="ath-chart-head"><div class="ath-info-tag">Caída de WPEA desde su máximo · zonas</div></div>
+      <div class="ath-dd-box"><canvas id="chartAthDD"></canvas></div>
+      <div class="ath-chart-head"><div class="ath-info-tag">Colchón · objetivo / mínimo / emergencia</div></div>
+      <div class="ath-cu-box"><canvas id="chartAthCu"></canvas></div>
+      <div class="ath-chart-note" id="athChartNote"></div>
+    </div>
   </div>
 
   <div class="accounts-row" id="accountsRow"></div>
@@ -958,6 +977,7 @@ function render() {
   renderBenchmark(rows);
   renderHeatmaps(rows);
   renderTable(allRows, totalValue);
+  if (pricesOk) recordPfDay(rows);
   renderAthPanel();
 
   // Snapshot for Life Hub tile
@@ -1361,6 +1381,174 @@ function renderAthPanel() {
     if (!x || !(x.v > 0) || !(x.c > 0)) return `<div class="ath-info-row"><b>${label}</b> · —</div>`;
     return `<div class="ath-info-row" data-ticker="${t}"><b>${label}</b> · ${fmtDD(x.c / x.v - 1)}<span class="ath-info-ath">ATH ${fmtPrice(x.v, x.cur)} (${fmtDay(x.d)})</span></div>`;
   }).join('');
+  renderAthCharts();
+}
+
+// ─── ATH CHARTS: WPEA vs portfolio, drawdown bands, cushion ───────────────
+// WPEA_HIST = confirmed daily closes from the Worker's GET /history (cached per Paris day, not synced).
+// PF_HIST = one synced entry per day LUKAS is opened with every price loaded, starting 2026-12-04:
+//   [date, safe €, cushion €, { ticker: [shares, price] }, savedAtSec]; the latest write of a day wins.
+// Portfolio performance is net of money in/out: between two entries, flow = Δsafe + Σ Δshares × today's price,
+// return = (value − flow) / previous value − 1, chained. So spending from the Livrets, deposits and selling
+// shares into the cushion are not returns; Livret/AV interest typed in by hand counts as a flow.
+let PF_HIST = (() => { try { const h = JSON.parse(localStorage.getItem('lukas_pf_hist')); return Array.isArray(h) ? h.filter(validPfEntry) : []; } catch { return []; } })();
+let WPEA_HIST = (() => { try { return JSON.parse(localStorage.getItem('lukas_hist_wpea')) || null; } catch { return null; } })();
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+function validPfEntry(e) {
+  return Array.isArray(e) && ISO_DAY_RE.test(e[0]) && isFinite(e[1]) && isFinite(e[2]) && e[3] && typeof e[3] === 'object' && isFinite(e[4]);
+}
+function safeTotal() { return LIVRETS.reduce((s, l) => s + l.value, 0) + FONDS_EUROS.reduce((s, f) => s + f.value, 0) + CASH; }
+function recordPfDay(rows) {
+  const d = parisToday(), pos = {};
+  rows.forEach(r => { if (r.shares > 0 && r.value > 0) pos[r.ticker] = [r.shares, +(r.value / r.shares).toPrecision(7)]; });
+  const e = [d, Math.round(safeTotal()), Math.round(cushionValue()), pos, Math.floor(Date.now() / 1000)];
+  const i = PF_HIST.findIndex(x => x[0] === d);
+  if (i >= 0) PF_HIST[i] = e; else { PF_HIST.push(e); PF_HIST.sort((a, b) => (a[0] < b[0] ? -1 : 1)); }
+  try { localStorage.setItem('lukas_pf_hist', JSON.stringify(PF_HIST)); } catch {}
+}
+// Another device / backup: union by date, the newer write of a day wins
+function mergePfHist(incoming) {
+  const byDay = new Map(PF_HIST.map(e => [e[0], e]));
+  let ahead = false;
+  const inc = new Map(incoming.filter(validPfEntry).map(e => [e[0], e]));
+  inc.forEach((e, d) => { const l = byDay.get(d); if (!l || e[4] > l[4]) byDay.set(d, e); });
+  byDay.forEach((e, d) => { const x = inc.get(d); if (!x || e[4] > x[4]) ahead = true; });
+  PF_HIST = [...byDay.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  try { localStorage.setItem('lukas_pf_hist', JSON.stringify(PF_HIST)); } catch {}
+  if (ahead) debouncedCloudSave();
+}
+function pfValue(e) { return e[1] + Object.values(e[3]).reduce((s, [sh, px]) => s + sh * px, 0); }
+// Cumulative performance (fraction) at each entry, net of flows
+function pfReturns(hist) {
+  if (!hist.length) return [];
+  let cum = 1;
+  const out = [{ d: hist[0][0], cum: 0 }];
+  for (let i = 1; i < hist.length; i++) {
+    const a = hist[i - 1], b = hist[i], va = pfValue(a);
+    let flow = b[1] - a[1];
+    new Set([...Object.keys(a[3]), ...Object.keys(b[3])]).forEach(t => {
+      const pa = a[3][t], pb = b[3][t], dsh = (pb ? pb[0] : 0) - (pa ? pa[0] : 0);
+      if (dsh) flow += dsh * (pb ? pb[1] : pa[1]);
+    });
+    const r = va > 0 ? (pfValue(b) - flow) / va - 1 : 0;
+    cum *= 1 + r;
+    out.push({ d: b[0], cum: cum - 1 });
+  }
+  return out;
+}
+// Drawdown from the running maximum of the closes (fraction ≤ 0)
+function drawdownSeries(c) { let m = -Infinity; return c.map(v => { m = Math.max(m, v); return v / m - 1; }); }
+// Everything the two aligned charts need, in % (labels = WPEA dates + any later snapshot dates)
+function athChartData(hist, pf) {
+  const hd = hist && hist.d ? hist.d : [], hc = hist && hist.c ? hist.c : [];
+  const ret = pfReturns(pf), lastH = hd.length ? hd[hd.length - 1] : '';
+  const labels = [...new Set([...hd, ...ret.map(r => r.d).filter(d => !hd.length || d >= hd[0])])].sort();
+  const close = new Map(hd.map((d, i) => [d, hc[i]]));
+  const dd = new Map(drawdownSeries(hc).map((v, i) => [hd[i], v]));
+  const c0 = hc[0];
+  const wpeaAt = d => { let v = null; for (let i = hd.length - 1; i >= 0; i--) if (hd[i] <= d) { v = hc[i] / c0 - 1; break; } return v; };
+  const base = ret.length && hd.length ? (wpeaAt(ret[0].d) || 0) : 0;   // the portfolio line starts on the WPEA line
+  const port = new Map(ret.map(r => [r.d, ((1 + base) * (1 + r.cum) - 1) * 100]));
+  const own = new Map(ret.map(r => [r.d, r.cum * 100]));
+  return {
+    labels,
+    wpea: labels.map(d => (close.has(d) ? (close.get(d) / c0 - 1) * 100 : null)),
+    port: labels.map(d => (port.has(d) ? port.get(d) : null)),
+    own: labels.map(d => (own.has(d) ? own.get(d) : null)),
+    dd: labels.map(d => (dd.has(d) ? dd.get(d) * 100 : null)),
+    since: ret.length ? ret[0].d : null, ownNow: ret.length ? ret[ret.length - 1].cum * 100 : null, lastH,
+  };
+}
+async function fetchHistory() {
+  const today = parisToday();
+  if (!WPEA_HIST || WPEA_HIST.day !== today) {
+    try {
+      const res = await LifeSync.request(`/history?ticker=${encodeURIComponent(ATH_MAIN)}`, { headers: { 'Accept': 'application/json' } });
+      const j = res.ok ? await res.json() : null;
+      if (j && Array.isArray(j.d) && Array.isArray(j.c) && j.d.length && j.d.length === j.c.length) {
+        WPEA_HIST = { day: today, d: j.d, c: j.c };
+        try { localStorage.setItem('lukas_hist_wpea', JSON.stringify(WPEA_HIST)); } catch {}
+      }
+    } catch {}
+  }
+  renderAthCharts();
+}
+
+const zoneBandsPlugin = {
+  id: 'zoneBands',
+  beforeDatasetsDraw(ch) {
+    const { ctx, chartArea: a, scales: { y } } = ch;
+    [[0, -5, '#22c55e'], [-5, -15, '#f59e0b'], [-15, -30, '#f97316'], [-30, -1000, '#ef4444']].forEach(([hi, lo, col]) => {
+      const top = Math.max(a.top, y.getPixelForValue(hi)), bot = Math.min(a.bottom, y.getPixelForValue(lo));
+      if (bot > top) { ctx.fillStyle = col + '26'; ctx.fillRect(a.left, top, a.right - a.left, bot - top); }
+    });
+  },
+};
+const fmtPctAxis = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(0) + ' %';
+const fmtPct1 = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ',') + ' %';
+const monthLbl = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('es-ES', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+function athAxis(labels, showTicks) {
+  // ticks always laid out (empty text on the top chart) so both charts get the same plot area
+  return { ticks: { color: '#9ca3af', font: { family: 'DM Mono', size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: window.innerWidth < 600 ? 4 : 7, align: 'inner',
+                    callback: (v, i) => (showTicks ? monthLbl(labels[i]) : '') }, grid: { color: '#22272f' } };
+}
+const fixedYWidth = sc => { sc.width = 48; };   // same y-axis width on both charts so the dates line up
+function renderAthCharts() {
+  if (typeof Chart === 'undefined' || !document.getElementById('chartAthMain')) return;
+  const D = athChartData(WPEA_HIST, PF_HIST);
+  const yTicks = { color: '#9ca3af', font: { family: 'DM Mono', size: 10 } };
+  const base = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false } };
+
+  if (window._cAthMain) window._cAthMain.destroy();
+  window._cAthMain = new Chart(document.getElementById('chartAthMain'), {
+    type: 'line',
+    data: { labels: D.labels, datasets: [
+      { label: 'WPEA', data: D.wpea, borderColor: '#38bdf8', borderWidth: 1.5, pointRadius: 0, spanGaps: true, tension: 0 },
+      { label: 'Portafolio', data: D.port, own: D.own, borderColor: '#a78bfa', borderWidth: 2, pointRadius: D.port.filter(v => v !== null).length < 30 ? 2 : 0, spanGaps: true, tension: 0 },
+    ]},
+    options: { ...base,
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        title: it => it.length ? fmtDay(D.labels[it[0].dataIndex]) : '',
+        label: c => c.dataset.label === 'Portafolio' ? ` Portafolio: ${fmtPct1(c.dataset.own[c.dataIndex])} desde ${fmtDay(D.since)}` : ` WPEA: ${fmtPct1(c.raw)} desde ${fmtDay(D.labels[0])}` } } },
+      scales: { x: athAxis(D.labels, false), y: { ticks: { ...yTicks, callback: fmtPctAxis }, grid: { color: '#22272f' }, afterFit: fixedYWidth } } },
+  });
+
+  const ddVals = D.dd.filter(v => v !== null);
+  const ddMin = Math.min(-20, Math.floor((Math.min(0, ...ddVals) - 3) / 5) * 5);
+  if (window._cAthDD) window._cAthDD.destroy();
+  window._cAthDD = new Chart(document.getElementById('chartAthDD'), {
+    type: 'line',
+    data: { labels: D.labels, datasets: [{ label: 'Caída', data: D.dd, borderColor: '#e5e7eb', borderWidth: 1.2, pointRadius: 0, spanGaps: true, fill: { target: 'origin' }, backgroundColor: 'rgba(229,231,235,0.12)' }] },
+    options: { ...base,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { title: it => it.length ? fmtDay(D.labels[it[0].dataIndex]) : '',
+        label: c => ` ${fmtPct1(c.raw)} · ${athZone(c.raw / 100)}` } } },
+      scales: { x: athAxis(D.labels, true), y: { min: ddMin, max: 0, ticks: { ...yTicks, stepSize: 10, callback: fmtPctAxis }, grid: { color: '#22272f' }, afterFit: fixedYWidth } } },
+    plugins: [zoneBandsPlugin],
+  });
+
+  const L = cushionLevels(CUSHION_MONTHLY), cuD = PF_HIST.map(e => e[0]), cuV = PF_HIST.map(e => e[2]);
+  const flat = (v, col, label) => ({ label, data: cuD.map(() => v), borderColor: col, borderWidth: 1, borderDash: [4, 4], pointRadius: 0 });
+  if (window._cAthCu) window._cAthCu.destroy();
+  window._cAthCu = new Chart(document.getElementById('chartAthCu'), {
+    type: 'line',
+    data: { labels: cuD, datasets: [
+      { label: 'Colchón', data: cuV, borderColor: '#fbbf24', borderWidth: 2, pointRadius: cuV.length < 30 ? 3 : 0, tension: 0 },
+      flat(L.target, '#22c55e', 'Objetivo'), flat(L.min, '#f59e0b', 'Mínimo'), flat(L.emergency, '#ef4444', 'Emergencia'),
+    ]},
+    options: { ...base,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { title: it => it.length ? fmtDay(cuD[it[0].dataIndex]) : '', label: c => ` ${c.dataset.label}: ${fmtE(c.raw)}` } } },
+      scales: { x: { ticks: { color: '#9ca3af', font: { family: 'DM Mono', size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 5, align: 'inner',
+                               callback: (v, i) => new Date(cuD[i] + 'T12:00:00Z').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' }) }, grid: { color: '#22272f' } },
+                y: { min: 0, suggestedMax: L.target * 1.15, ticks: { ...yTicks, maxTicksLimit: 4, callback: v => fmtE(v / 1000) + 'k' }, grid: { color: '#22272f' }, afterFit: fixedYWidth } } },
+  });
+
+  document.getElementById('athLegend').innerHTML =
+    `<span><i style="background:#38bdf8"></i>WPEA${D.labels.length ? ' desde ' + fmtDay(D.labels[0]) : ''}</span>` +
+    `<span><i style="background:#a78bfa"></i>Portafolio${D.since ? ` ${fmtPct1(D.ownNow)} desde ${fmtDay(D.since)}` : ''}</span>`;
+  const notes = [];
+  if (!WPEA_HIST) notes.push('Histórico de WPEA no disponible todavía.');
+  if (PF_HIST.length < 2) notes.push('Portafolio y colchón: un punto por cada día que abras LUKAS con todos los precios cargados (desde el 4 dic 2026).');
+  document.getElementById('athChartNote').textContent = notes.join(' ');
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1466,7 +1654,7 @@ fetchAllPrices();
 setInterval(fetchAllPrices, 5*60*1000);
 // Cloud sync: load remote state on startup (will re-render if remote data differs).
 // ATHs are fetched after it, so an automatic ATH save never goes out before this device has the cloud copy.
-cloudLoad().then(() => fetchAth());
+cloudLoad().then(() => { fetchAth(); fetchHistory(); });
 
 // ═══════════════════════════════════════════════════════
 // GOOGLE DRIVE SYNC
@@ -1516,6 +1704,7 @@ function getAllWidgetData() {
     manual_values:    loadManualValues(),
     ath:              ATH,
     ath_reset_at:     athResetAt,
+    pf_hist:          PF_HIST,
     cushion_monthly:  CUSHION_MONTHLY,
   };
 }
@@ -1547,6 +1736,7 @@ function restoreAllWidgetData(data, overwrite = true) {
   if (data.manual_values    !== undefined) { saveManualValuesToStorage(data.manual_values); }
   if (data.cushion_monthly  > 0)           { CUSHION_MONTHLY = data.cushion_monthly; localStorage.setItem('lukas_cushion_monthly', CUSHION_MONTHLY); }
   if (data.ath && typeof data.ath === 'object') mergeAthState(data.ath, data.ath_reset_at || '');
+  if (Array.isArray(data.pf_hist)) mergePfHist(data.pf_hist);
   render();
 }
 </script>

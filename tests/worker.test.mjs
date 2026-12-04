@@ -168,4 +168,18 @@ await t('ath: bad ticker 400, upstream failure 502, needs the key', async () => 
   });
 });
 
+await t('history: confirmed daily closes only, in date order, rounded', async () => {
+  const { env } = makeEnv();
+  setDay('2026-12-03');
+  const rows = [['2024-01-02', 5.123456], ['2024-01-03', null], ['2024-01-04', 5.2], ['2026-12-02', 6.6], ['2026-12-03', 7.5]];
+  await withFetch(() => [200, chart(rows)], async () => {
+    const r = await call(env, 'GET', '/history?ticker=WPEA.PA');
+    assert.equal(r.status, 200);
+    assert.deepEqual(JSON.parse(r.text), { ticker: 'WPEA.PA', currency: 'EUR', d: ['2024-01-02', '2024-01-04', '2026-12-02'], c: [5.1235, 5.2, 6.6] });
+  });
+  assert.equal((await call(env, 'GET', '/history?ticker=%3Cx%3E')).status, 400);
+  assert.equal((await call(env, 'GET', '/history?ticker=WPEA.PA', { key: null })).status, 401);
+  globalThis.Date = RealDate;
+});
+
 process.exit(failed ? 1 : 0);
