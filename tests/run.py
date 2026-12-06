@@ -1772,7 +1772,7 @@ def xpenser_recurring_keywords(b):
     assert '↓ −20 € vs may.' in merc, merc
     assert 'Others: 307 € in 4 entries' in pg.inner_text('#rc-body').replace('\u202f', ' ').replace('\xa0', ' ')
     # Biggest single expense of the month, rent excluded, next to Others
-    ev("data['2025-06-01'] = [{cat: 'Loyer', amt: '900', method: 'm2'}, {cat: 'loyer parking', amt: '950', method: 'm2'}]; renderMonth()")
+    ev("data['2025-06-01'] = [{cat: 'Loyer', amt: '900', method: 'm2'}, {cat: 'loyer parking', amt: '950', method: 'm2'}, {cat: 'Factura EDF', amt: '400', method: 'm2'}]; renderMonth()")
     assert ev("rcBiggest()") == {'cat': 'Concierto', 'amt': 300}
     foot = pg.inner_text('#rc-body .rc-others').replace('\u202f', ' ').replace('\xa0', ' ')
     assert 'Biggest: Concierto 300 €' in foot and 'Others:' in foot, foot

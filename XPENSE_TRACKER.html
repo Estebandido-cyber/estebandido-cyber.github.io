@@ -2306,8 +2306,8 @@ function updateMonthTotal() {
 // the rest (smaller keywords, one-offs, unnamed) is "Others". Real figures.
 const RC_N = 8;
 const RC_SKIP = new Set(['le', 'la', 'les', 'l', 'un', 'une', 'des', 'du', 'de', 'el', 'los', 'las', 'the', 'a']);
-const RC_RENT = new Set(['loyer', 'arriendo', 'renta', 'rent']);   // never the "biggest expense"
-// Most expensive single entry of the viewed month, rent excluded
+const RC_RENT = new Set(['loyer', 'arriendo', 'renta', 'rent', 'factura', 'facturas', 'facture', 'factures']);   // rent and bills: never the "biggest expense"
+// Most expensive single entry of the viewed month, rent and bills (Factura …) excluded
 function rcBiggest() {
   const prefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`;
   let best = null;
