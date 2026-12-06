@@ -858,6 +858,7 @@
   .rc-delta.up { color:var(--red); } .rc-delta.down { color:var(--green); } .rc-delta.same { color:var(--text3); }
   .rc-others { margin-top:10px; padding:8px 12px; border:1px dashed var(--border2); border-radius:8px; font-family:'DM Mono',monospace; font-size:12px; color:var(--text2); }
   .rc-others b { color:var(--text); font-weight:500; }
+  .rc-sep { color:var(--text3); }
   .rc-empty { font-family:'DM Mono',monospace; font-size:11px; color:var(--text3); }
   @media (max-width: 600px)  { .rc-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .rc-body { padding:12px; } }
   .cf-section { background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:24px; overflow:hidden; }
@@ -2305,6 +2306,19 @@ function updateMonthTotal() {
 // the rest (smaller keywords, one-offs, unnamed) is "Others". Real figures.
 const RC_N = 8;
 const RC_SKIP = new Set(['le', 'la', 'les', 'l', 'un', 'une', 'des', 'du', 'de', 'el', 'los', 'las', 'the', 'a']);
+const RC_RENT = new Set(['loyer', 'arriendo', 'renta', 'rent']);   // never the "biggest expense"
+// Most expensive single entry of the viewed month, rent excluded
+function rcBiggest() {
+  const prefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`;
+  let best = null;
+  Object.keys(data).forEach(k => {
+    if (k.startsWith(prefix)) (data[k] || []).forEach(e => {
+      const amt = parseFloat(e.amt) || 0;
+      if (amt > 0 && !RC_RENT.has(rcKeyword(e.cat)) && (!best || amt > best.amt)) best = { cat: (e.cat || '').trim() || 'Item', amt };
+    });
+  });
+  return best;
+}
 const RC_COLORS = ['#f0c060', '#5b9ef0', '#5cb88a', '#a07ce0', '#ff8c6b', '#4fc3c3', '#e879a8', '#9ccc65'];
 function rcKeyword(cat) {
   const words = (cat || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -2368,7 +2382,14 @@ function rcRender() {
       `<div class="rc-bar"><div style="width:${pct}%;background:${RC_COLORS[i]}"></div></div>` +
       `<div class="rc-delta ${cls}">${delta}</div></div>`;
   }).join('') + '</div>' +
-  (r.othersN > 0 ? `<div class="rc-others">Others: <b>${eur(r.others)}</b> in ${r.othersN} ${r.othersN === 1 ? 'entry' : 'entries'}</div>` : '');
+  rcFooter(r, eur);
+}
+function rcFooter(r, eur) {
+  const parts = [];
+  if (r.othersN > 0) parts.push(`Others: <b>${eur(r.others)}</b> in ${r.othersN} ${r.othersN === 1 ? 'entry' : 'entries'}`);
+  const big = rcBiggest();
+  if (big) parts.push(`<span class="rc-big">Biggest: ${escHtml(big.cat)} <b>${eur(big.amt)}</b></span>`);
+  return parts.length ? `<div class="rc-others">${parts.join('<span class="rc-sep"> · </span>')}</div>` : '';
 }
 // Viewed month by payment method, in Settings order; entries whose method is gone go to "Other" (only when > 0)
 function monthByMethod() {
