@@ -22,6 +22,7 @@ and can be backed up manually to Google Drive.
 | FIRE Sim | `FIRE_SIM.html` | `fire-sim` | `fire-sim-data.json` | `fire-sim-v1` |
 | Week Plan | `WEEK_PLANNER.html` | `weekplanner` | `weekplan_data.json` | `weekplan_acts`, `weekplan_week0`–`3`, `weekplan_notes`, `weekplan_curweek` |
 | FIRE Strategy | `FIRE_strat.html` | — (static) | — | — |
+| Docs | `docs.html` | `docs` | — (Worker daily backups only) | `docs_v1` |
 
 **Do not rename cloud keys or Drive filenames** — existing data and backups are found by these exact names.
 
@@ -82,6 +83,7 @@ edits are flushed first (`LifeSync.flushPending()`).
 | Workout | `m`, `mN`, `last`, `dur`, `best` |
 | Kals | `wk` (Monday of the latest check-in), `v`/`vt` (verdict code/label), `tw` (trend kg), `wa` (waist cm), `mt` (maintenance kcal) |
 | Bici | `n` (rides), `y`/`yN` (year, rides that year), `sq` (explored squares), `msq` (max square side), `last`/`lt` (last ride date/title), `fk` (farthest km from home) |
+| Docs | `n` (links), `d`/`s` (Docs/Sheets), `la`/`lt` (last added date/title) |
 | LUKAS | `v`, `gl`, `glp` — only from fully priced renders; plus, once ATHs are known, the sell-rule zone: `z` (HIGH/DIP/BEAR/CRASH), `dd` (WPEA drawdown %), `cd` (close date), `cu` (cushion €), `mo` (monthly spend), `chk` (next check day; tile shows a 'Chequeo hoy' pill when it is today) — these change only with ATH/close, Livrets/AV or spend edits, which already save; after a price refresh saved only if the value moved ≥ €100 since this device's last save (`lukas_hub_last`) or that save is > 24 h old and something changed |
 
 ## External services

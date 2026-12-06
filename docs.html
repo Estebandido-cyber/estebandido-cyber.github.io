@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="lib/pwa.js"></script>
+<script src="lib/sync-auth.js"></script>
+<script src="lib/sync.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Docs</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f1eff4; --card: #ffffff; --sub: #f6f4f8;
+  --text: #1c1a20; --text2: #5f5a66; --text3: #8b8592;
+  --border: rgba(0,0,0,0.11); --border2: rgba(0,0,0,0.2);
+  --acc: #c026d3; --acc-bg: #fae8ff; --acc-tx: #86198f; --on-acc: #ffffff;
+  --danger: #c43c3c;
+  --t-doc: #2563eb; --t-sheet: #16a34a; --t-slides: #ea580c; --t-pdf: #dc2626; --t-other: #6b7280;
+  --font: 'DM Sans', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141317; --card: #1e1c22; --sub: #29262e;
+    --text: #f1edf4; --text2: #aba5b2; --text3: #7c7683;
+    --border: rgba(255,255,255,0.09); --border2: rgba(255,255,255,0.18);
+    --acc: #e879f9; --acc-bg: #3a1840; --acc-tx: #f5d0fe; --on-acc: #2a0a30;
+    --danger: #e06666;
+    --t-doc: #60a5fa; --t-sheet: #4ade80; --t-slides: #fb923c; --t-pdf: #f87171; --t-other: #9ca3af;
+  }
+}
+html, body { min-height: 100%; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+
+/* Header (same pattern as the other widgets) */
+.site-header { position: sticky; top: 0; z-index: 100; background: var(--card); border-bottom: 1px solid var(--border); }
+.header-row { max-width: 1100px; margin: 0 auto; height: 52px; padding: 0 14px; display: flex; align-items: center; gap: 12px; }
+#home-link { display: flex; align-items: center; opacity: 0.85; text-decoration: none; }
+#home-link:hover { opacity: 1; }
+.header-sep { width: 1px; height: 26px; background: var(--border); }
+.logo { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.logo-main { font-size: 24px; font-weight: 700; color: var(--acc); line-height: 1; white-space: nowrap; }
+.logo-sub { font-size: 12px; letter-spacing: 0.16em; color: var(--text2); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 520px) { .logo-sub { display: none; } }
+#add-btn { border: none; background: var(--acc); color: var(--on-acc); font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 99px; white-space: nowrap; }
+.status-bar { max-width: 1100px; margin: 0 auto; padding: 0 16px 4px; display: flex; justify-content: center; font-size: 11px; color: var(--text3); min-height: 16px; }
+#cf-status { display: flex; align-items: center; gap: 5px; }
+#cf-status .cf-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text3); }
+#cf-status.ok { color: var(--acc); } #cf-status.ok .cf-dot { background: var(--acc); }
+#cf-status.err { color: var(--danger); } #cf-status.err .cf-dot { background: var(--danger); }
+
+/* Toolbar: search + type filter */
+main { max-width: 1100px; margin: 0 auto; padding: 12px 14px 40px; }
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+#search { flex: 1 1 220px; min-width: 0; border: 1px solid var(--border2); background: var(--card); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+#search:focus, .field input:focus, .field textarea:focus { outline: 2px solid var(--acc); outline-offset: -1px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--border2); background: var(--card); border-radius: 99px; padding: 6px 11px; font-size: 13px; color: var(--text2); white-space: nowrap; }
+.chip.on { background: var(--acc-bg); border-color: var(--acc); color: var(--acc-tx); font-weight: 700; }
+.chip small { opacity: 0.75; margin-left: 3px; }
+
+/* File list */
+#list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+@media (max-width: 700px) { #list { grid-template-columns: 1fr; } }
+.file { display: flex; align-items: stretch; background: var(--card); border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+.file:hover { border-color: var(--border2); }
+.file-main { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; padding: 11px 4px 11px 12px; color: inherit; text-decoration: none; }
+.ficon { --c: var(--t-other); flex: none; width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px;
+         background: color-mix(in srgb, var(--c) 16%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+.ftext { min-width: 0; flex: 1; }
+.ftitle { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fmeta { font-size: 12px; color: var(--text3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fmeta b { font-weight: 700; color: var(--c, var(--text2)); }
+.fnote { font-size: 12px; color: var(--text2); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fedit { flex: none; width: 44px; border: none; border-left: 1px solid var(--border); background: none; color: var(--text3); font-size: 16px; border-radius: 0 12px 12px 0; }
+.fedit:hover { color: var(--acc); background: var(--sub); }
+.empty { text-align: center; color: var(--text2); padding: 48px 16px; font-size: 14px; line-height: 1.6; grid-column: 1 / -1; }
+
+/* Add / edit sheet */
+.overlay { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.sheet { width: 100%; max-width: 480px; max-height: 100%; overflow-y: auto; background: var(--card); border: 1px solid var(--border2); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.sheet h2 { font-size: 17px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field > span { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text2); }
+.field input, .field textarea { border: 1px solid var(--border2); background: var(--sub); border-radius: 10px; padding: 9px 11px; font-size: 14px; width: 100%; }
+.field textarea { resize: vertical; min-height: 54px; }
+.types { display: flex; gap: 6px; flex-wrap: wrap; }
+.types .chip { font-size: 13px; }
+.err-msg { font-size: 12px; color: var(--danger); min-height: 0; }
+.actions { display: flex; gap: 8px; align-items: center; }
+.actions button { border: 1px solid var(--border2); background: var(--sub); border-radius: 10px; padding: 9px 14px; font-size: 14px; }
+.actions .save { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 700; margin-left: auto; }
+.actions .del { color: var(--danger); }
+@media (max-width: 600px) {   /* phone: the form sits at the bottom, closer to the thumb */
+  .overlay { align-items: flex-end; padding: 0; }
+  .sheet { border-radius: 14px 14px 0 0; max-height: 92vh; max-height: 92dvh; }
+}
+@media (max-height: 620px) {   /* tablet landscape (596 px tall): tighter form so Save stays visible */
+  .sheet { gap: 8px; padding: 12px 16px; }
+  .field textarea { min-height: 40px; }
+}
+.toast { position: fixed; left: 50%; top: 80px; transform: translateX(-50%); z-index: 300; background: var(--text); color: var(--bg); border-radius: 10px; padding: 9px 14px; font-size: 13px; max-width: calc(100% - 24px); display: none; }
+.toast.visible { display: block; }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="header-row">
+    <a id="home-link" href="index.html" title="Back to Life Hub">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="16" cy="16" r="13.5" stroke="url(#hl-g1)" stroke-width="1.2" fill="none" opacity="0.7"/>
+        <ellipse cx="16" cy="16" rx="13.5" ry="5.5" stroke="url(#hl-g2)" stroke-width="1" fill="none" opacity="0.55" transform="rotate(-35 16 16)"/>
+        <ellipse cx="16" cy="16" rx="13.5" ry="5.5" stroke="url(#hl-g3)" stroke-width="1" fill="none" opacity="0.45" transform="rotate(35 16 16)"/>
+        <circle cx="16" cy="16" r="2.5" fill="url(#hl-g4)"/>
+        <circle cx="16" cy="2.5" r="1.5" fill="white" opacity="0.9"/>
+        <defs>
+          <linearGradient id="hl-g1" x1="2.5" y1="2.5" x2="29.5" y2="29.5" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#7dd3fc"/>
+          </linearGradient>
+          <linearGradient id="hl-g2" x1="2.5" y1="2.5" x2="29.5" y2="29.5" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#00e5a0"/>
+          </linearGradient>
+          <linearGradient id="hl-g3" x1="2.5" y1="29.5" x2="29.5" y2="2.5" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ffd166"/><stop offset="100%" stop-color="#a78bfa"/>
+          </linearGradient>
+          <radialGradient id="hl-g4" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#a78bfa"/>
+          </radialGradient>
+        </defs>
+      </svg>
+    </a>
+    <div class="header-sep"></div>
+    <div class="logo"><span class="logo-main">🗂️ Docs</span><span class="logo-sub">Files &amp; links</span></div>
+    <button id="add-btn" type="button">+ Add</button>
+  </div>
+  <div class="status-bar"><span id="cf-status"><span class="cf-dot"></span><span id="cf-status-msg"></span></span></div>
+</header>
+
+<main>
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Search title, note or site…" autocomplete="off">
+    <div class="chips" id="filters"></div>
+  </div>
+  <div id="list"></div>
+</main>
+
+<div class="overlay" id="editor" hidden>
+  <form class="sheet" id="edit-form" novalidate>
+    <h2 id="edit-title">Add file</h2>
+    <label class="field"><span>Link</span><input id="f-url" type="url" inputmode="url" placeholder="https://claude.ai/… · docs.google.com/… · …pdf" autocomplete="off"></label>
+    <label class="field"><span>Title</span><input id="f-title" type="text" maxlength="120" placeholder="e.g. FIRE budget 2027" autocomplete="off"></label>
+    <div class="field"><span>Type</span><div class="types" id="f-types"></div></div>
+    <label class="field"><span>Note (optional)</span><textarea id="f-note" maxlength="500" rows="2"></textarea></label>
+    <div class="err-msg" id="f-err"></div>
+    <div class="actions">
+      <button type="button" class="del" id="f-del" hidden>Delete</button>
+      <button type="button" id="f-cancel">Cancel</button>
+      <button type="submit" class="save">Save</button>
+    </div>
+  </form>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ════════════════════════════════════════════════════════════════════
+//  DOCS — a synced list of links to files (Claude Docs/Sheets, Drive, PDFs…)
+//  Files are not embedded: a tap opens the link in a new tab (owner, 2026-12-06).
+// ════════════════════════════════════════════════════════════════════
+const LS_KEY = 'docs_v1';
+const TYPES = {
+  doc:    { label: 'Doc',    icon: '📄', c: 'var(--t-doc)' },
+  sheet:  { label: 'Sheet',  icon: '📊', c: 'var(--t-sheet)' },
+  slides: { label: 'Slides', icon: '📽️', c: 'var(--t-slides)' },
+  pdf:    { label: 'PDF',    icon: '📕', c: 'var(--t-pdf)' },
+  other:  { label: 'Other',  icon: '🔗', c: 'var(--t-other)' },
+};
+let state = { v: 1, files: [] };   // files: newest first; file = { id, title, url, type, note, added: 'YYYY-MM-DD' }
+let filter = 'all', query = '';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function todayKey() {   // local (Paris) date, never UTC
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function fmtDate(k) { return new Date(k + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); }
+// Only http(s) links are accepted (a javascript: link must never become clickable)
+function cleanUrl(u) {
+  let s = String(u || '').trim();
+  if (s && !/^[a-z][a-z0-9+.-]*:/i.test(s)) s = 'https://' + s;
+  try { const x = new URL(s); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : null; } catch (_) { return null; }
+}
+function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } }
+// Best guess from the link; the owner can always change it (claude.ai links don't say what they are)
+function guessType(u) {
+  const s = String(u || '').toLowerCase();
+  if (/docs\.google\.com\/spreadsheets|\.xlsx?(\?|#|$)|\.csv(\?|#|$)/.test(s)) return 'sheet';
+  if (/docs\.google\.com\/presentation|\.pptx?(\?|#|$)/.test(s)) return 'slides';
+  if (/\.pdf(\?|#|$)/.test(s)) return 'pdf';
+  if (/docs\.google\.com\/document|\.docx?(\?|#|$)|claude\.ai\//.test(s)) return 'doc';
+  return null;
+}
+
+// ════════════════════════════════════════════════════════════════════
+//  STORAGE + CLOUDFLARE SYNC
+// ════════════════════════════════════════════════════════════════════
+function cleanFile(f) {
+  if (!f || typeof f.id !== 'string' || !f.id) return null;
+  const url = cleanUrl(f.url);
+  if (!url) return null;
+  const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+  return { id: f.id.slice(0, 40), title: str(f.title, 120) || hostOf(url), url, type: TYPES[f.type] ? f.type : 'other',
+           note: str(f.note, 500), added: /^\d{4}-\d\d-\d\d$/.test(f.added || '') ? f.added : todayKey() };
+}
+function normalize(data) {   // unknown keys are ignored, bad entries dropped
+  if (!data || typeof data !== 'object' || !Array.isArray(data.files)) return null;
+  const seen = new Set();
+  return { v: 1, files: data.files.map(cleanFile).filter(f => f && !seen.has(f.id) && seen.add(f.id)) };
+}
+function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (_) {} }
+function loadLocal() { try { const s = normalize(JSON.parse(localStorage.getItem(LS_KEY))); if (s) state = s; } catch (_) {} }
+function persist() { saveLocal(); scheduleCloudsave(); }
+
+const CLOUD = LifeSync.cloud('docs');
+let cfSaveTimer = null;
+function cfStatus(msg, type) {
+  document.getElementById('cf-status-msg').textContent = msg;
+  document.getElementById('cf-status').className = type || '';
+}
+// Small summary for the Life Hub tile (no timestamps inside)
+function hubSummary() {
+  const f = state.files;
+  if (!f.length) return {};
+  const n = t => f.filter(x => x.type === t).length;
+  const last = f.reduce((a, b) => (b.added > a.added ? b : a), f[0]);   // newest first on ties (list order)
+  return { n: f.length, d: n('doc'), s: n('sheet'), la: last.added, lt: last.title.slice(0, 40) };
+}
+function cloudPayload() { return { v: 1, files: state.files, hub: hubSummary() }; }
+function scheduleCloudsave() {
+  clearTimeout(cfSaveTimer);
+  CLOUD.stage(cloudPayload());   // kept as pending now, so leaving before the upload loses nothing
+  cfSaveTimer = setTimeout(() => { cfSaveTimer = null; cloudSave(); }, 3000);
+}
+LifeSync.onLeave(() => { if (cfSaveTimer) { clearTimeout(cfSaveTimer); cfSaveTimer = null; cloudSave(); } });
+async function cloudSave() {
+  try {
+    cfStatus('Syncing…', 'working');
+    await CLOUD.put(cloudPayload());
+    cfStatus('Synced at ' + LifeSync.time(), 'ok');
+  } catch (e) {
+    console.warn('Cloud save failed', e);
+    cfStatus('Sync failed', 'err');
+  }
+}
+async function cloudLoad() {
+  try {
+    const s = normalize(await CLOUD.get());
+    if (s) { state = s; saveLocal(); render(); }
+    cfStatus('Synced at ' + LifeSync.time(), 'ok');
+  } catch (e) {
+    console.warn('Cloud load failed', e);
+    cfStatus('Sync failed', 'err');
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+//  RENDER
+// ════════════════════════════════════════════════════════════════════
+function visibleFiles() {
+  const q = query.trim().toLowerCase();
+  return state.files.filter(f => (filter === 'all' || f.type === filter) &&
+    (!q || (f.title + ' ' + f.note + ' ' + hostOf(f.url)).toLowerCase().includes(q)));
+}
+function render() {
+  const counts = {};
+  state.files.forEach(f => { counts[f.type] = (counts[f.type] || 0) + 1; });
+  if (filter !== 'all' && !counts[filter]) filter = 'all';
+  const chips = [['all', 'All', state.files.length]].concat(Object.keys(TYPES).filter(t => counts[t]).map(t => [t, TYPES[t].icon + ' ' + TYPES[t].label, counts[t]]));
+  document.getElementById('filters').innerHTML = chips.map(([k, l, n]) =>
+    `<button type="button" class="chip${filter === k ? ' on' : ''}" data-filter="${k}">${l}<small>${n}</small></button>`).join('');
+
+  const list = document.getElementById('list');
+  const files = visibleFiles();
+  if (!state.files.length) {
+    list.innerHTML = '<div class="empty">No files yet.<br>Tap <b>+ Add</b> and paste a link: a Claude Doc or Sheet, Google Drive, a PDF…</div>';
+    return;
+  }
+  if (!files.length) { list.innerHTML = '<div class="empty">Nothing matches.</div>'; return; }
+  list.innerHTML = files.map(f => {
+    const t = TYPES[f.type];
+    return `<div class="file" style="--c:${t.c}">
+      <a class="file-main" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">
+        <span class="ficon" style="--c:${t.c}">${t.icon}</span>
+        <span class="ftext">
+          <div class="ftitle">${esc(f.title)}</div>
+          <div class="fmeta"><b>${t.label}</b> · ${esc(hostOf(f.url))} · ${fmtDate(f.added)}</div>
+          ${f.note ? `<div class="fnote">${esc(f.note)}</div>` : ''}
+        </span>
+      </a>
+      <button type="button" class="fedit" data-edit="${esc(f.id)}" title="Edit" aria-label="Edit ${esc(f.title)}">✎</button>
+    </div>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════════════════════
+//  ADD / EDIT
+// ════════════════════════════════════════════════════════════════════
+let editing = null, formType = null, typeTouched = false;
+const $ = id => document.getElementById(id);
+function paintTypes() {
+  $('f-types').innerHTML = Object.entries(TYPES).map(([k, t]) =>
+    `<button type="button" class="chip${formType === k ? ' on' : ''}" data-type="${k}">${t.icon} ${t.label}</button>`).join('');
+}
+function openEditor(id) {
+  editing = id ? state.files.find(f => f.id === id) || null : null;
+  $('edit-title').textContent = editing ? 'Edit file' : 'Add file';
+  $('f-url').value = editing ? editing.url : '';
+  $('f-title').value = editing ? editing.title : '';
+  $('f-note').value = editing ? editing.note : '';
+  formType = editing ? editing.type : 'doc';
+  typeTouched = !!editing;
+  $('f-del').hidden = !editing;
+  $('f-err').textContent = '';
+  paintTypes();
+  $('editor').hidden = false;
+  if (!editing) $('f-url').focus();
+}
+function closeEditor() { $('editor').hidden = true; editing = null; }
+function saveEditor() {
+  const url = cleanUrl($('f-url').value);
+  if (!url) { $('f-err').textContent = 'Paste a valid link (https://…).'; $('f-url').focus(); return; }
+  const title = $('f-title').value.trim().slice(0, 120) || hostOf(url);
+  const note = $('f-note').value.trim().slice(0, 500);
+  if (editing) Object.assign(editing, { url, title, note, type: formType });
+  else state.files.unshift({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, url, type: formType, note, added: todayKey() });
+  closeEditor(); render(); persist();
+}
+function deleteEditing() {
+  if (!editing) return;
+  const i = state.files.indexOf(editing);
+  if (i >= 0) state.files.splice(i, 1);
+  toast('Deleted “' + editing.title + '”');
+  closeEditor(); render(); persist();
+}
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('visible');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('visible'), 2500);
+}
+
+$('add-btn').addEventListener('click', () => openEditor(null));
+$('f-cancel').addEventListener('click', closeEditor);
+$('f-del').addEventListener('click', deleteEditing);
+$('edit-form').addEventListener('submit', e => { e.preventDefault(); saveEditor(); });
+$('editor').addEventListener('click', e => { if (e.target.id === 'editor') closeEditor(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('editor').hidden) closeEditor(); });
+$('f-types').addEventListener('click', e => {
+  const b = e.target.closest('[data-type]'); if (!b) return;
+  formType = b.dataset.type; typeTouched = true; paintTypes();
+});
+$('f-url').addEventListener('input', () => {
+  if (typeTouched) return;
+  const g = guessType($('f-url').value);
+  if (g && g !== formType) { formType = g; paintTypes(); }
+});
+$('filters').addEventListener('click', e => {
+  const b = e.target.closest('[data-filter]'); if (!b) return;
+  filter = b.dataset.filter; render();
+});
+$('search').addEventListener('input', e => { query = e.target.value; render(); });
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-edit]'); if (b) openEditor(b.dataset.edit);
+});
+
+loadLocal();
+render();
+cloudLoad();
+</script>
+</body>
+</html>

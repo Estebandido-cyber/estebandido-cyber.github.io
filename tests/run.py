@@ -1041,6 +1041,44 @@ def bici_photo_rules(b):
 
 # ── Hub summaries (ROADMAP step 1) ──
 import datetime
+@test
+def docs_rules(b):
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'docs.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
+    def add(url, title='', typ=None, note=''):
+        pg.click('#add-btn'); pg.fill('#f-url', url); pg.fill('#f-title', title); pg.fill('#f-note', note)
+        if typ: pg.click(f'#f-types [data-type="{typ}"]')
+        pg.click('#edit-form .save')
+    add('javascript:alert(1)', 'Bad')                                         # never a clickable script link
+    assert not pg.is_hidden('#editor') and pg.evaluate('state.files.length') == 0, 'invalid link accepted'
+    pg.click('#f-cancel')
+    add('docs.google.com/spreadsheets/d/abc', 'Budget <b>2027</b>')           # no scheme → https, type guessed
+    add('https://claude.ai/artifact/123', 'FIRE plan', 'doc', 'Notes <i>x</i>')
+    add('https://example.org/report.PDF?x=1')                                  # empty title → site name
+    f = pg.evaluate('state.files')
+    assert [x['type'] for x in f] == ['pdf', 'doc', 'sheet'], f                # newest first
+    assert f[2]['url'] == 'https://docs.google.com/spreadsheets/d/abc' and f[0]['title'] == 'example.org', f
+    assert not pg.query_selector('.ftitle b') and not pg.query_selector('.fnote i'), 'titles and notes must be escaped'
+    links = pg.evaluate("[...document.querySelectorAll('.file-main')].map(a => [a.getAttribute('href'), a.target, a.rel])")
+    assert links[1] == ['https://claude.ai/artifact/123', '_blank', 'noopener noreferrer'], links
+    pg.click('[data-filter="sheet"]'); assert pg.evaluate("document.querySelectorAll('.file').length") == 1
+    pg.click('[data-filter="all"]'); pg.fill('#search', 'fire'); assert pg.evaluate("document.querySelectorAll('.file').length") == 1
+    pg.fill('#search', '')
+    pg.click(f'[data-edit="{f[1]["id"]}"]'); pg.fill('#f-title', 'FIRE plan v2'); pg.click('#f-types [data-type="sheet"]'); pg.click('#edit-form .save')
+    pg.click(f'[data-edit="{f[0]["id"]}"]'); pg.click('#f-del')
+    assert wait_until(pg, lambda: len((worker.posted('docs') or {}).get('files', [])) == 2, 6), 'not synced'
+    p = worker.posted('docs')
+    assert [x['title'] for x in p['files']] == ['FIRE plan v2', 'Budget <b>2027</b>'], p['files']
+    assert {k: p['hub'][k] for k in ('n', 'd', 's')} == {'n': 2, 'd': 0, 's': 2}, p['hub']
+    assert p['hub']['lt'] == 'FIRE plan v2', p['hub']
+    # Another device loads it; bad entries and unknown keys from the cloud are dropped, not fatal
+    bad = dict(p, extra=1, files=p['files'] + [{'id': 'x', 'url': 'javascript:1'}, {'title': 'no id', 'url': 'https://a.b'}])
+    worker.store['docs'] = json.dumps(bad)
+    ctx2 = new_context(b, worker); pg2, errs2 = open_page(ctx2, 'docs.html')
+    assert wait_until(pg2, lambda: pg2.evaluate("document.querySelectorAll('.file').length") == 2), 'cloud data not shown'
+    assert not errs and not errs2, (errs, errs2)
+    ctx.close(); ctx2.close()
+
 def periods_now():
     t = datetime.date.today(); mon = t - datetime.timedelta(days=t.weekday())
     return dict(today=t.isoformat(), week=mon.isoformat(), month=t.isoformat()[:7], year=t.isoformat()[:4])
@@ -1528,6 +1566,7 @@ def seed_hub(worker, P):
         'kalstrack': {'wk': '2026-10-12', 'v': 'good', 'vt': 'On <track>', 'tw': 74.2, 'wa': 86, 'mt': 2540},
         'bici': {'n': 9, 'y': P['year'], 'yN': 4, 'sq': 57, 'msq': 3, 'last': '2026-10-18', 'lt': 'Saône <b>banks</b>', 'fk': 12.3},
         'lukas-flow': {'v': 123456, 'gl': -5432, 'glp': -4.2},
+        'docs': {'n': 7, 'd': 3, 's': 2, 'la': '2026-10-19', 'lt': 'Budget <i>2027</i>'},
     }
     worker.meta = {k: {'savedAt': at, 'hub': h} for k, h in hubs.items()}
 
@@ -1539,7 +1578,7 @@ def hub_renders_from_summaries_only(b):
     assert wait_until(pg, lambda: '850' in stats_text(pg, 'calc')), 'Hub did not render summaries'
     pg.wait_for_timeout(300)
     assert worker.keys('GET') == set(), f'Hub fetched full payloads although summaries exist: {worker.keys("GET")}'
-    t = {k: stats_text(pg, k) for k in ('notes', 'tracker', 'calc', 'planner', 'fire', 'workout', 'kals', 'lukas', 'bici')}
+    t = {k: stats_text(pg, k) for k in ('notes', 'tracker', 'calc', 'planner', 'fire', 'workout', 'kals', 'lukas', 'bici', 'docs')}
     assert '<b>bold</b> & co' in t['notes'] and not pg.query_selector('#stats-notes b'), 'Do it! text must be escaped'
     assert '43' in t['tracker'], t['tracker']
     assert '90%' in t['tracker'], t['tracker']
@@ -1555,6 +1594,8 @@ def hub_renders_from_summaries_only(b):
     assert '-4.2%' in t['lukas'], t['lukas']
     assert '4 rides' in t['bici'] and '57 squares' in t['bici'] and '3×3' in t['bici'] and 'Saône <b>banks</b>' in t['bici'], t['bici']
     assert not pg.query_selector('#stats-bici b'), 'Bici ride title must be escaped'
+    assert '7' in t['docs'] and '3' in t['docs'] and '2' in t['docs'] and 'Budget <i>2027</i>' in t['docs'], t['docs']
+    assert not pg.query_selector('#stats-docs i'), 'Docs title must be escaped'
     foot = pg.evaluate("document.getElementById('footer-tracker').textContent")
     assert foot.startswith('Last logged'), f'footer must come from the cloud save time: {foot!r}'
     assert not errs, errs
@@ -1968,6 +2009,7 @@ def seed_ordered(worker, P, layout=None, layout_at='2026-10-20T08:00:00Z'):
     seed_hub(worker, P)
     order = ['kalstrack', 'xpenser', 'workout', 'lukas-flow', 'fire-sim', 'xpenses-calculator', 'weekplanner', 'doit-lcc', 'bici']
     for i, k in enumerate(order): worker.meta[k]['savedAt'] = '2026-10-20T%02d:00:00Z' % (12 - i)
+    worker.meta['docs']['savedAt'] = '2026-10-20T13:00:00Z'                 # newest save, yet Docs stays last
     if layout is not None: worker.meta['hub-layout'] = {'savedAt': layout_at, 'hub': layout}
 
 @test
@@ -1977,7 +2019,7 @@ def hub_order_pins_and_more(b):
     worker.store['weekplanner'] = json.dumps({'curWeek': 0, 'weekPlaces': [{'a': {'d': 0, 'dur': 7}}], 'acts': [], 'weekNotes': []})
     ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'index.html')
-    expect = ['calc', 'notes', 'kals', 'tracker', 'workout', 'lukas', 'fire', 'bici']
+    expect = ['calc', 'notes', 'kals', 'tracker', 'workout', 'lukas', 'fire', 'bici', 'docs']
     assert wait_until(pg, lambda: pg.evaluate(ORDER_JS) == expect), f'order: {pg.evaluate(ORDER_JS)}'
     assert pg.evaluate("document.querySelector('#more-count').textContent") == '2'
     assert not pg.query_selector('#more-tiles .tile'), 'More must start collapsed'
@@ -2081,7 +2123,7 @@ def hub_layout_newest_copy_wins(b):
 # ── Leaving a widget right after an edit (bug 2026-10-21: edit not in the Hub / lost on reopen) ──
 DEBOUNCED = {'notes.html': "scheduleCfSave()", 'XPENSES_CALCULATOR.html': "cloudSave()", 'FIRE_SIM.html': "cloudSaveDebounced()",
              'workout_dashboard.html': "cloudSave()", 'kals_track.html': "scheduleCloudsave()", 'bici.html': "scheduleCloudsave()",
-             'lukas_analyzer.html': "debouncedCloudSave()", 'WEEK_PLANNER.html': "#clearbtn"}
+             'lukas_analyzer.html': "debouncedCloudSave()", 'WEEK_PLANNER.html': "#clearbtn", 'docs.html': "scheduleCloudsave()"}
 
 # Over http like the real site: under file:// Chromium sometimes does not show the next page a
 # localStorage write made just before navigating (measured ~1/30), which made these tests flaky.

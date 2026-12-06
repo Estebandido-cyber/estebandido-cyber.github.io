@@ -57,6 +57,9 @@
     --accent-bici: #2dd4bf;
     --accent-bici-dim: rgba(45,212,191,0.12);
     --accent-bici-glow: rgba(45,212,191,0.25);
+    --accent-docs: #e879f9;
+    --accent-docs-dim: rgba(232,121,249,0.12);
+    --accent-docs-glow: rgba(232,121,249,0.25);
   }
 
   /* ── Light mode ── */
@@ -330,6 +333,11 @@
   .tile-bici:hover { border-color: var(--accent-bici-glow); }
   .tile-bici .tile-icon { background: var(--accent-bici-dim); }
   .tile-bici .tile-name { color: var(--accent-bici); }
+  .tile-docs { border-color: rgba(232,121,249,0.3); }
+  .tile-docs::before { background: radial-gradient(ellipse at top left, var(--accent-docs-dim), transparent 70%); }
+  .tile-docs:hover { border-color: var(--accent-docs-glow); }
+  .tile-docs .tile-icon { background: var(--accent-docs-dim); }
+  .tile-docs .tile-name { color: var(--accent-docs); }
   .tile-strat { border-color: rgba(251,113,133,0.3); }
   .tile-strat::before { background: radial-gradient(ellipse at top left, rgba(251,113,133,0.1), transparent 70%); }
   .tile-strat:hover { border-color: rgba(251,113,133,0.5); }
@@ -695,6 +703,10 @@ const TILES = [
         <div class="stat-divider"></div>
         <div class="stat"><div class="stat-label">Current Phase</div><div class="stat-value">Phase 0 · Accumulation Sprint</div></div>
       ` },
+  // last: never moved up by its save time — stays after Strat unless pinned or dragged (owner, 2026-12-06)
+  { id: 'docs',    name: 'Docs',       icon: '🗂️', file: 'docs.html',               key: 'docs', last: true,
+    hub: docsFromHub, paint: paintDocs,
+    full: cf => [docsFromData(cf || safeParse(safeGet('docs_v1'))), null] },
 ];
 const DATA_TILES = TILES.filter(t => t.key);
 
@@ -749,7 +761,8 @@ function computeOrder() {
   };
   const rest = visible.filter(id => !pinned.includes(id)).sort((a, b) => {
     if (savedAts) {
-      const sa = savedAts[a] || '', sb = savedAts[b] || '';
+      const at = id => TILES.find(t => t.id === id).last ? '' : savedAts[id] || '';
+      const sa = at(a), sb = at(b);
       if (sa !== sb) return sa < sb ? 1 : -1;       // newest first; never saved (Strat) last
       return TILES.findIndex(t => t.id === a) - TILES.findIndex(t => t.id === b);
     }
@@ -1205,6 +1218,25 @@ function paintBici(v, savedAt) {
     '<div class="stat-divider"></div>' +
     statHTML('Last ride', esc(last + (v.lt ? ' · ' + v.lt : '')));
   setFoot('footer-bici', savedAt);
+}
+
+// ── Docs ──
+function docsFromData(data) { return data && data.v === 1 && data.hub ? docsFromHub(data.hub) : null; }
+function docsFromHub(h) { return h && h.n ? h : null; }
+function paintDocs(v, savedAt) {
+  const el = document.getElementById('stats-docs');
+  if (!v) { el.innerHTML = noData('Open Docs to add your first link'); return; }
+  const last = v.la ? new Date(v.la + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—';
+  el.innerHTML =
+    statHTML('Files', v.n, true) +
+    '<div class="stat-divider"></div>' +
+    `<div class="stat-pair">` +
+      statHTML('Docs', v.d ?? 0) +
+      statHTML('Sheets', v.s ?? 0) +
+    `</div>` +
+    '<div class="stat-divider"></div>' +
+    statHTML('Last added', esc(last + (v.lt ? ' · ' + v.lt : '')));
+  setFoot('footer-docs', savedAt);
 }
 
 // ── LUKAS Flow ──
