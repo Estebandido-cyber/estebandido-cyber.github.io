@@ -1079,6 +1079,39 @@ def docs_rules(b):
     assert not errs and not errs2, (errs, errs2)
     ctx.close(); ctx2.close()
 
+@test
+def docs_videos_and_links(b):
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    seen = []
+    def oembed(route):                                                        # YouTube oEmbed (added after the catch-all → wins)
+        seen.append(route.request.url)
+        route.fulfill(status=200, body=json.dumps({'title': 'How <b>index</b> funds work', 'author_name': 'Money Channel'}), headers=JSONH)
+    ctx.route('https://www.youtube.com/oembed**', oembed)
+    pg, errs = open_page(ctx, 'docs.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
+    ids = pg.evaluate("""['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1', 'youtu.be/dQw4w9WgXcQ?si=x', 'https://m.youtube.com/shorts/dQw4w9WgXcQ',
+                         'https://www.youtube.com/embed/dQw4w9WgXcQ', 'https://www.youtube.com/@chan', 'https://evil.com/watch?v=dQw4w9WgXcQ'].map(ytId)""")
+    assert ids == ['dQw4w9WgXcQ'] * 4 + [None, None], ids
+    pg.click('#add-btn'); pg.fill('#f-url', 'youtu.be/dQw4w9WgXcQ')            # type guessed, title + channel filled in
+    assert wait_until(pg, lambda: pg.input_value('#f-title') == 'How <b>index</b> funds work'), 'title not filled from oEmbed'
+    assert pg.evaluate("formType") == 'video'
+    pg.click('#edit-form .save')
+    pg.click('#add-btn'); pg.fill('#f-url', 'https://www.bogleheads.org/wiki/Three-fund_portfolio'); pg.fill('#f-title', 'Three-fund')
+    pg.click('#edit-form .save')                                              # any link → Link type with the site's favicon
+    f = pg.evaluate('state.files')
+    assert [(x['type'], x.get('by')) for x in f] == [('other', None), ('video', 'Money Channel')], f
+    imgs = pg.evaluate("[...document.querySelectorAll('.file-main img')].map(i => i.getAttribute('src'))")
+    assert any('bogleheads.org' in u and 'favicons' in u for u in imgs), imgs
+    assert 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg' in imgs, imgs
+    assert not pg.query_selector('.ftitle b'), 'video title must be escaped'
+    assert 'Money Channel' in pg.evaluate("document.querySelectorAll('.fmeta')[1].textContent")
+    pg.fill('#search', 'money'); assert pg.evaluate("document.querySelectorAll('.file').length") == 1, 'search must include the channel'
+    pg.fill('#search', '')
+    pg.click(f'[data-edit="{f[1]["id"]}"]'); pg.fill('#f-title', 'My title'); pg.click('#f-types [data-type="doc"]'); pg.click('#edit-form .save')
+    assert 'by' not in pg.evaluate('state.files')[1], 'channel kept on a non-video'
+    assert wait_until(pg, lambda: len((worker.posted('docs') or {}).get('files', [])) == 2, 6), 'not synced'
+    assert not errs, errs
+    ctx.close()
+
 def periods_now():
     t = datetime.date.today(); mon = t - datetime.timedelta(days=t.weekday())
     return dict(today=t.isoformat(), week=mon.isoformat(), month=t.isoformat()[:7], year=t.isoformat()[:4])
