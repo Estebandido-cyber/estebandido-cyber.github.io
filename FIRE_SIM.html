@@ -282,6 +282,10 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
 .edo-note { font-size: 11px; color: var(--color-text-tertiary); margin: 4px 0 2px; }
 .edo-note.warn { color: var(--color-text-warning); }
 .edo-note:empty { display: none; }
+.draw-age { font-size: 11px; color: var(--color-text-info); margin: -2px 0 6px; }
+.draw-age .early { color: var(--color-text-warning); }
+.draw-age .idle { color: var(--color-text-tertiary); }
+.draw-age:empty { display: none; }
 #apt-sell[hidden] { display: none; }
 .apt-ph-note { font-size: 11px; color: var(--color-text-success); margin: -4px 0 4px 182px; }
 .apt-ph-note:empty { display: none; }
@@ -635,6 +639,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">PEA (WPEA + DCAM)</span>
           <span class="tax-tag tax-pea">18.6% prélèvements sociaux on gains</span>
         </div>
+        <p class="draw-age" id="da-pea"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('pea',-5)">−</button><span class="sval" id="pea-v">100K</span><button onclick="step('pea',5)">+</button></div></div>
         <div class="row"><label>of which paid in (€K)</label><div class="stepper"><button onclick="step('pea-basis',-5)">−</button><span class="sval" id="pea-basis-v">100</span><button onclick="step('pea-basis',5)">+</button></div></div>
         <div class="ret-sum" onclick="toggleRet('pea')"><span class="ret-lbl">Annual return by period</span><span class="ret-avg" id="pea-cagr">5.0%/yr avg</span><span class="ret-chev" id="pea-ret-chev">▸</span></div>
@@ -649,6 +654,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">PEE</span>
           <span class="tax-tag tax-pea">18.6% prélèvements sociaux on gains</span>
         </div>
+        <p class="draw-age" id="da-pee"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('pee',-5)">−</button><span class="sval" id="pee-v">95</span><button onclick="step('pee',5)">+</button></div></div>
         <div class="row"><label>of which paid in (€K)</label><div class="stepper"><button onclick="step('pee-basis',-5)">−</button><span class="sval" id="pee-basis-v">60</span><button onclick="step('pee-basis',5)">+</button></div></div>
         <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">Balance at departure, no new contributions. Grows at the PEA return periods. Not locked — available from departure, drawn after the CTO and before the PEA.</p>
@@ -658,6 +664,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">CTO (AAPL + S&amp;P500)</span>
           <span class="tax-tag tax-cto">31.4% PFU on gains</span>
         </div>
+        <p class="draw-age" id="da-cto"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('cto',-5)">−</button><span class="sval" id="cto-v">45K</span><button onclick="step('cto',5)">+</button></div></div>
         <div class="row"><label>of which paid in (€K)</label><div class="stepper"><button onclick="step('cto-basis',-5)">−</button><span class="sval" id="cto-basis-v">45</span><button onclick="step('cto-basis',5)">+</button></div></div>
         <div class="ret-sum" onclick="toggleRet('cto')"><span class="ret-lbl">Annual return by period</span><span class="ret-avg" id="cto-cagr">5.0%/yr avg</span><span class="ret-chev" id="cto-ret-chev">▸</span></div>
@@ -676,6 +683,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">Assurance Vie</span>
           <span class="tax-tag tax-av">~18% effective on gains</span>
         </div>
+        <p class="draw-age" id="da-av"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('av',-1)">−</button><span class="sval" id="av-v">20K</span><button onclick="step('av',1)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('av-r',-0.5)">−</button><span class="sval" id="av-r-v">4%</span><button onclick="step('av-r',0.5)">+</button></div></div>
         <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">After 8 yrs: €4 600/yr gains tax-free. Above: ~18% effective.</p>
@@ -685,6 +693,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">PER (PERO + PERE)</span>
           <span class="tax-tag tax-pea">Locked until pension</span>
         </div>
+        <p class="draw-age" id="da-per"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('per',-1)">−</button><span class="sval" id="per-v">0</span><button onclick="step('per',1)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('per-r',-0.5)">−</button><span class="sval" id="per-r-v">5%</span><button onclick="step('per-r',0.5)">+</button></div></div>
         <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0" id="per-note"></p>
@@ -694,6 +703,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">Livrets (A + LDDS)</span>
           <span class="tax-tag tax-av">100% tax-free</span>
         </div>
+        <p class="draw-age" id="da-liv"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('liv',-1)">−</button><span class="sval" id="liv-v">37K</span><button onclick="step('liv',1)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('liv-r',-0.25)">−</button><span class="sval" id="liv-r-v">1.75%</span><button onclick="step('liv-r',0.25)">+</button></div></div>
         <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">Not locked — available immediately alongside cash.</p>
@@ -703,6 +713,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">Cash</span>
           <span class="tax-tag tax-free">No return, no tax</span>
         </div>
+        <p class="draw-age" id="da-cash"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('cash',-5)">−</button><span class="sval" id="cash-v">30K</span><button onclick="step('cash',5)">+</button></div></div>
         <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">Drawn first. Surplus inflow accumulates here.</p>
       </div>
@@ -740,6 +751,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
       <p class="col-section-label">Fondo de Inversión</p>
       <div class="sub-card" id="card-cop1">
         <div class="col-switch-row"><span class="csl" id="lbl-cop1">Excluded from projection</span><label class="switch"><input type="checkbox" id="cb-cop1" onchange="draw()"><span class="slider-sw"></span></label></div>
+        <p class="draw-age" id="da-cop1"></p>
         <div class="row"><label>Amount (COP millions)</label><div class="stepper"><button onclick="step('cop1',-5)">−</button><span class="sval" id="cop1-v">130M</span><button onclick="step('cop1',5)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('cop1-r',-0.5)">−</button><span class="sval" id="cop1-r-v">5%</span><button onclick="step('cop1-r',0.5)">+</button></div></div>
         <div class="row"><label>Edo's interest (COP/month)</label><div class="stepper"><button onclick="step('cop1-edo',-50)">−</button><span class="sval" id="cop1-edo-v">450K</span><button onclick="step('cop1-edo',50)">+</button></div></div>
@@ -1338,6 +1350,32 @@ function renderPhaseCaps(sim) {
   cap('ph2', getP2Ages().length ? sa + 1 : null);
   cap('ph3', S.pensionAge > 60 ? 60 : null);
   cap('ph4', S.pensionAge);
+}
+// Each account (display only), from the table's sources: first age drawn, age it is first empty (drawn and ~€0 at the
+// year's end) — later draws are only money flowing in (Edo's interest, a feed, surplus income) and spent the same
+// year (Cash and Fondo only) — or what is left; years drawn early under the lock are flagged.
+const DRAW_KEYS = { 'bk-cash':'cash', 'bk-liv':'liv', 'bk-cto':'cto', 'bk-pee':'pee', 'bk-pea':'pea', 'bk-av':'av', 'bk-per':'per', 'bk-col1':'cop1' };
+function renderDrawAges(sim) {
+  const rows = sim.rows, sa = S.startAge, end = rows[rows.length - 1].age, ages = {}, early = {};
+  rows.forEach(r => r.sources.forEach(s => {
+    const k = DRAW_KEYS[s.cls]; if (!k) return;
+    if (!(ages[k] = ages[k] || []).includes(r.age)) ages[k].push(r.age);
+    if (s.label.endsWith('(early)') && !(early[k] = early[k] || []).includes(r.age)) early[k].push(r.age);
+  }));
+  Object.values(DRAW_KEYS).forEach(k => {
+    const el = document.getElementById('da-' + k); if (!el) return;
+    if (k === 'cop1' && !colIn('cop1')) { el.innerHTML = ''; return; }
+    const h = k === 'cop1' ? sim.hist.col.cop1 : sim.hist[k], a = ages[k] || [];
+    if (!a.length) { el.innerHTML = h.some(v => v > 0) || S[k] > 0 ? `<span class="idle">Not drawn — untouched to ${end}</span>` : ''; return; }
+    const first = a[0], last = a[a.length-1], emptyAt = a.find(x => !(h[x - sa] > 0));
+    let txt;
+    if (emptyAt != null) txt = (first === emptyAt ? `Drawn and emptied at ${first}` : `Drawn from ${first} · empty at ${emptyAt}`) +
+                               // only Cash (surplus income) and the Fondo (Edo, feeds) get new money; elsewhere a later draw is < €500 of crumbs
+                               (last > emptyAt && (k === 'cash' || k === 'cop1') ? ` · after that only what flows in (to ${last})` : '');
+    else txt = (first === last ? `Drawn at ${first}` : `Drawn ${first} → ${last}`) + ` · €${fmt(h[last - sa])}K left` + (last === end ? ` at ${end}` : '');
+    const e = early[k] || [];
+    el.innerHTML = '▶ ' + txt + (e.length ? ` <span class="early">· 🔒 early ${e[0] === e[e.length-1] ? e[0] : e[0] + '–' + e[e.length-1]}</span>` : '');
+  });
 }
 function setAptMode(m) {
   document.getElementById('cb-cop3').checked = m === 1;
@@ -2012,6 +2050,7 @@ function draw(silent) {
   const sim = simulate();
   allRows = sim.rows;
   renderPhaseCaps(sim);
+  renderDrawAges(sim);
   const depleteAge = sim.lastsUntil;
   const labels = sim.rows.map(r => 'Age ' + r.age);
   document.getElementById('m-atlock').textContent = fmtK(sim.atLock ?? (pea+av+cto));

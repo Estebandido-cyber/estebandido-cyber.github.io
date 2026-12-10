@@ -1533,6 +1533,41 @@ def fire_fondo_feeds(b):
         ctx.close()
 
 @test
+def fire_draw_ages(b):
+    # Each account shows the age it is first drawn and the age it is first empty, from the table's own sources
+    ctx = new_context(b, FakeWorker())
+    pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(400)
+    ev = pg.evaluate
+    keys = {'bk-cash': 'cash', 'bk-liv': 'liv', 'bk-cto': 'cto', 'bk-pee': 'pee', 'bk-pea': 'pea', 'bk-av': 'av', 'bk-per': 'per', 'bk-col1': 'cop1'}
+    def check(setup):
+        ev(setup)
+        r = ev("""(() => { const s = simulate(); return { rows: s.rows.map(x => [x.age, x.sources.map(o => [o.cls, o.label])]),
+                    hist: s.hist, txt: Object.fromEntries(['cash','liv','cto','pee','pea','av','per','cop1'].map(k => [k, document.getElementById('da-' + k).textContent])) }; })()""")
+        sa = r['rows'][0][0]
+        for cls, k in keys.items():
+            drawn = [age for age, src in r['rows'] if any(c == cls for c, _ in src)]
+            h = r['hist']['col']['cop1'] if k == 'cop1' else r['hist'][k]
+            txt = r['txt'][k]
+            if not drawn:
+                assert txt == '' or txt.startswith('Not drawn'), (k, txt); continue
+            empty = next((a for a in drawn if not (h[a - sa] or 0) > 0), None)
+            if empty is None: assert f'€{h[drawn[-1] - sa]}K left' in txt.replace('\u202f', ''), (k, txt)
+            elif empty == drawn[0]: assert f'emptied at {empty}' in txt, (k, txt)
+            else: assert f'from {drawn[0]} · empty at {empty}' in txt, (k, txt)
+            early = [age for age, src in r['rows'] if any(c == cls and l.endswith('(early)') for c, l in src)]
+            assert ('🔒 early' in txt) == bool(early), (k, txt, early)
+        return r['txt']
+    check("Object.assign(S, {spend2: 2200, spend3: 2200, per: 40}); for (let a = 47; a < 60; a++) S['p2s_'+a] = 2200; document.getElementById('cb-cop1').checked = true; draw(true)")
+    t = check("Object.assign(S, {cash: 5, liv: 5, pee: 0, cop1: 20, lock: 6}); draw(true)")
+    assert '🔒 early' in t['pea'] and 'after that only what flows in' in t['cop1'], t   # Edo's interest keeps coming
+    t = check("Object.assign(S, {cash: 30, liv: 37, pee: 95, spend2: 1500, spend3: 1500}); for (let a = 47; a < 60; a++) S['p2s_'+a] = 1500; draw(true)")
+    assert t['cop1'].startswith('Not drawn') and 'left at' in t['per'], t
+    ev("document.getElementById('cb-cop1').checked = false; draw(true)")
+    assert ev("document.getElementById('da-cop1').textContent") == '', 'Fondo excluded: no line'
+    assert not errs, errs
+    ctx.close()
+
+@test
 def fire_phase_capital(b):
     # Each phase header shows the table's 'Total capital' when the phase starts (future €) and in today's euros
     ctx = new_context(b, FakeWorker())
