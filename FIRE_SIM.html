@@ -978,8 +978,8 @@ const COL_ENTRIES = [
 ];
 
 // Colombian assets that move into the Fondo (cop1) at an age, when the Fondo and the asset are both ticked
-// (apartment ticked = Sell). Until then they are not spendable; with the Fondo excluded they are spendable
-// from year 1, as before.
+// (apartment ticked = Sell). Until then they count as capital but are not spendable; only the Fondo is ever drawn.
+// With the Fondo excluded they are not counted at all (all Colombian money goes into the Fondo).
 const FONDO_FEEDS = [
   { id:'cop4', age:'cop1-edo-age',  label:'Edo',       done:'Repaid'   },
   { id:'cop3', age:'cop3-sell-age', label:'Apartment', done:'Sold'     },
@@ -1160,10 +1160,10 @@ function cfStatus(type) {
 }
 
 // Small summary for the Life Hub tile — same totals as the widget: live COP/EUR rate,
-// Colombian assets only when ticked (colOn).
+// Colombian assets only when counted (colIn).
 function hubSummary() {
   const fr = (S.pea + (S.pee || 0) + S.av + S.cto + S.liv + S.cash + (S.per || 0)) * 1000;
-  const co = COL_ENTRIES.reduce((s, e) => s + (colOn(e.id) ? (S[e.id] * 1e6) / COP_EUR : 0), 0);
+  const co = COL_ENTRIES.reduce((s, e) => s + (colIn(e.id) ? (S[e.id] * 1e6) / COP_EUR : 0), 0);
   const hub = { total: Math.round(fr + co), fr: Math.round(fr), co: Math.round(co) };
   const sc = typeof activeScenario === 'number' ? scenarios[activeScenario] : null;
   if (sc && sc.name) hub.scen = String(sc.name).slice(0, 30);
@@ -1300,11 +1300,11 @@ function areInYear(y) {
 // ── Simulation engine — the ONLY place the year-by-year projection is computed ──
 // p2Side: optional uniform Phase 2 side income (break-even search); null = per-year values.
 // All monthly amounts are in today's euros and grow with inflation (spend AND income).
-// If Cash + Livrets (+ ticked 🇨🇴) run out while PEA/AV/CTO are locked, the lock is broken for what is
+// If Cash + Livrets (+ the 🇨🇴 Fondo) run out while PEA/AV/CTO are locked, the lock is broken for what is
 // missing (drawn early, flagged) — spending is never dropped. lastsUntil = first age whose spending could
 // not be fully paid because the capital is gone; null = lasts the horizon.
-/* Apartment (cop3), per tab — Excluded / Sell / Live in it. Sell = the switch cb-cop3 (drawable capital, as
-   before); Live in it = S['cop3-live'] with the switch off: not capital, and from 'cop3-age' the monthly spending
+/* Apartment (cop3), per tab — Excluded / Sell / Live in it. Sell = the switch cb-cop3 (capital, moves into the
+   Fondo at 'cop3-sell-age'); Live in it = S['cop3-live'] with the switch off: not capital, and from 'cop3-age' the monthly spending
    (today's euros, grows with inflation) drops by the rent no longer paid minus the apartment's costs (COP,
    converted at today's rate). */
 function aptMode() { return colOn('cop3') ? 1 : S['cop3-live'] ? 2 : 0; }
@@ -1358,7 +1358,7 @@ function simulate(p2Side = null, mc = null) {
   let basePee=Math.min(bPee, S['pee-basis']*1000);
   const col = {};
   COL_ENTRIES.forEach(e => {
-    const on = colOn(e.id), v = on ? (S[e.id]*1e6)/COP_EUR : 0;
+    const on = colIn(e.id), v = on ? (S[e.id]*1e6)/COP_EUR : 0;
     col[e.id] = { bal:v, basis:v, rD:S[e.id+'-r']/100, active:on, everDrawn:false };
   });
   const colSum = () => COL_ENTRIES.reduce((t,e) => t + (col[e.id].active ? col[e.id].bal : 0), 0);
@@ -1400,8 +1400,9 @@ function simulate(p2Side = null, mc = null) {
       COL_ENTRIES.forEach(e => { if (col[e.id].active) col[e.id].bal *= Math.sqrt((1+col[e.id].rD) * (mc && e.id === 'cop1' ? mc.fondo[y] : 1) / fxY); });
     };
     halfYear();
-    // Edo's interest: fixed in COP (not indexed), paid monthly into the Fondo — one mid-year sum at mid-year rate
-    if (col.cop1.active && age < S['cop1-edo-age']) {
+    // Edo's interest: fixed in COP (not indexed), paid monthly into the Fondo — one mid-year sum at mid-year rate.
+    // Edo card off = not repaid: interest for the whole horizon; on = until he repays at 'cop1-edo-age'.
+    if (col.cop1.active && (!col.cop4.active || age < S['cop1-edo-age'])) {
       const edo = 12 * S['cop1-edo'] * 1000 / (COP_EUR * (mc ? fxC * Math.sqrt(fxY) : Math.pow(1+copDepr, y+0.5)));
       col.cop1.bal += edo; col.cop1.basis += edo;
     }
@@ -1600,6 +1601,8 @@ const fmtBurn  = n => n <= 0 ? 'Surplus' : '€' + fmt(n) + '/mo';
 const burnColor= n => n <= 0 ? 'var(--color-text-success)' : 'var(--color-text-primary)';
 const getCSS   = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const colOn    = id => document.getElementById('cb-'+id)?.checked ?? false;
+// Counted in the projection: all Colombian money goes into the Fondo, so with the Fondo excluded nothing Colombian counts
+const colIn    = id => colOn(id) && (id === 'cop1' || colOn('cop1'));
 const getPhase = age => {
   const sa = S.startAge;
   if (age === sa)           return 1;
@@ -1780,7 +1783,8 @@ function buildPh2UI() {
 }
 
 // 🇨🇴 asset in COP millions after y years, no withdrawals. Fondo: + Edo's monthly interest (mid-year) while
-// age < 'until', + the Edo loan from that age on; Edo card: 0 once repaid. Same rules as simulate().
+// age < 'until' (always when the Edo card is off: not repaid), + the Edo loan from that age on; Edo card: 0 once
+// repaid. Same rules as simulate().
 const feedOn = f => colOn('cop1') && colOn(f.id);
 const feedYears = f => Math.max(0, S[f.age] - S.startAge);   // years until it joins the Fondo
 function colCopAt(id, y) {
@@ -1789,7 +1793,7 @@ function colCopAt(id, y) {
   if (feed && feedOn(feed)) return y > feedYears(feed) ? 0 : S[id] * Math.pow(1+r, y);
   let f = S[id] * Math.pow(1+r, y);
   if (id === 'cop1') {
-    for (let k = 0; k < y && sa + k < S['cop1-edo-age']; k++) f += 12 * S['cop1-edo'] / 1000 * Math.pow(1+r, y-k-0.5);
+    for (let k = 0; k < y && (!colOn('cop4') || sa + k < S['cop1-edo-age']); k++) f += 12 * S['cop1-edo'] / 1000 * Math.pow(1+r, y-k-0.5);
     FONDO_FEEDS.forEach(fd => {
       const kX = feedYears(fd);
       if (feedOn(fd) && kX < y) f += S[fd.id] * Math.pow(1+S[fd.id+'-r']/100, kX) * Math.pow(1+r, y-kX);
@@ -1888,7 +1892,7 @@ function draw(silent) {
 
   const sa  = S.startAge;
   const ages = getP2Ages();
-  const activeColEntries = COL_ENTRIES.filter(e => colOn(e.id));
+  const activeColEntries = COL_ENTRIES.filter(e => colIn(e.id));
 
   // ── Phase labels ──
   document.getElementById('ph1-label').textContent   = `Phase 1 — Chômage: age ${sa}`;
@@ -1903,30 +1907,37 @@ function draw(silent) {
   badge.style.borderColor  = activeCount > 0 ? 'var(--teal-border)'        : 'var(--amb-border)';
   document.getElementById('order-note').innerHTML =
     'Withdrawal order: <strong>Cash → Livrets → CTO → PEE → PEA → AV → PER (from ' + S.pensionAge + ')' +
-    (activeCount > 0 ? ' → ' + activeColEntries.map(e=>'🇨🇴 '+e.label).join(' → ') : '') + '</strong>';
+    (colIn('cop1') ? ' → 🇨🇴 Fondo' : '') + '</strong>';
 
   // ── Colombian asset cards & totals ──
   const copEntries = activeColEntries.map(e => ({ id:e.id, amtM:S[e.id], rD:S[e.id+'-r']/100 }));   // included only
   const totCopNow  = copEntries.reduce((s,e)=>s+e.amtM, 0);
   const totCopEur  = (totCopNow * 1e6) / COP_EUR;
   COL_ENTRIES.forEach(e => {
-    const on = colOn(e.id);
+    const on = colIn(e.id);
     const lbl  = document.getElementById('lbl-' + e.id);
     const card = document.getElementById('card-' + e.id);
-    if (lbl)  { lbl.textContent = on ? 'Included in projection' : 'Excluded from projection'; lbl.className = 'csl' + (on?' on':''); }
+    if (lbl) {
+      lbl.textContent = colOn(e.id) && !on ? 'Not counted — Fondo excluded'
+        : e.id === 'cop4' ? (on ? `Repaid at ${Math.max(S.startAge, S['cop1-edo-age'])} → Fondo` : 'Not repaid — interest only')
+        : on ? 'Included in projection' : 'Excluded from projection';
+      lbl.className = 'csl' + (on ? ' on' : '');
+    }
     if (card)   card.classList.toggle('col-active', on);
     document.getElementById(e.id+'-eur').textContent = '≈ €' + fmt((S[e.id]*1e6)/COP_EUR);
     buildProjGrid(e.id+'-proj', e.id);
   });
   const edoPct = S.cop4 > 0 ? (S['cop1-edo'] / 1000 / S.cop4 * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : '—';
-  document.getElementById('edo-note-fondo').textContent = `Edo pays ${edoPct}%/month (${fmt(S['cop1-edo'])}K on ${fmt(S.cop4)}M) into the Fondo until ${S['cop1-edo-age']}.`;
+  document.getElementById('edo-note-fondo').textContent = `Edo pays ${edoPct}%/month (${fmt(S['cop1-edo'])}K on ${fmt(S.cop4)}M) into the Fondo ` +
+    (colOn('cop4') ? `until ${Math.max(S.startAge, S['cop1-edo-age'])} (repaid then).` : 'for the whole horizon (loan not repaid).');
   // Edo, apartment sale, herencia → Fondo: notes on each card, and what is coming in on the Fondo card
   const thenM = f => S[f.id] * Math.pow(1 + S[f.id+'-r']/100, feedYears(f));
   FONDO_FEEDS.forEach(f => {
     const el = document.getElementById(f.id === 'cop4' ? 'edo-note-edo' : 'feed-note-' + f.id);
-    const base = f.id === 'cop4' ? `Loan to Edo: his interest goes into the Fondo (${fmt(S['cop1-edo'])}K/month) until he repays. ` : '';
+    const base = f.id === 'cop4' ? `Loan to Edo: his interest goes into the Fondo (${fmt(S['cop1-edo'])}K/month) until he repays. ` +
+      (colOn('cop4') ? '' : 'Switch on = he repays at the "Repays at" age. ') : '';
     let txt = base, warn = false;
-    if (colOn(f.id) && !colOn('cop1')) { txt += '⚠ Fondo excluded: this money does not go into it — it is spendable from year 1, as before.'; warn = true; }
+    if (colOn(f.id) && !colOn('cop1')) { txt += '⚠ Fondo excluded: everything Colombian goes into the Fondo, so this is not counted.'; warn = true; }
     else if (colOn(f.id)) txt += `→ Moves into the Fondo at ${Math.max(S.startAge, S[f.age])} (≈ ${fmt(thenM(f))}M then), then earns the Fondo's return.`;
     el.textContent = txt.trim(); el.classList.toggle('warn', warn);
   });
@@ -1936,7 +1947,7 @@ function draw(silent) {
   [0, 1, 2].forEach(m => { const b = document.getElementById('apt-m' + m); b.classList.toggle('on', aptM === m); b.setAttribute('aria-checked', aptM === m ? 'true' : 'false'); });
   document.getElementById('apt-live').hidden = aptM !== 2;
   document.getElementById('apt-sell').hidden = aptM !== 1;
-  document.getElementById('card-cop3').classList.toggle('col-active', aptM !== 0);
+  document.getElementById('card-cop3').classList.toggle('col-active', aptM === 2 || colIn('cop3'));
   if (aptM === 2) {
     const costEur = S['cop3-cost'] * 1000 / COP_EUR, net = S['cop3-rent'] - costEur;
     document.getElementById('apt-note').textContent = `From ${S['cop3-age']}: spending ${net >= 0 ? '−' : '+'}€${fmt(Math.abs(net))}/month (rent you no longer pay €${fmt(S['cop3-rent'])} − admin + predial ≈ €${fmt(costEur)}), today's euros. Not counted as capital.`;
@@ -1979,7 +1990,7 @@ function draw(silent) {
   document.getElementById('pension-note').textContent = `French pension (base + complementary, net) from age ${S.pensionAge}, in today's euros`;
   document.getElementById('per-note').textContent = `Locked until age ${S.pensionAge} (pension age), never drawn early. Gains ~18.6% at exit (approximation).`;
   document.getElementById('lock-info').innerHTML =
-    '<strong>PEA, AV and CTO</strong> locked until age <strong>'+(sa+lockYrs)+'</strong>. Cash, Livrets, PEE and ticked 🇨🇴 assets available from day one.';
+    '<strong>PEA, AV and CTO</strong> locked until age <strong>'+(sa+lockYrs)+'</strong>. Cash, Livrets, PEE and the 🇨🇴 Fondo available from day one.';
 
   // ── Net burn metrics ──
   const n = ages.length;
@@ -2031,7 +2042,7 @@ function draw(silent) {
     {label:'Cash',   data:sim.hist.cash, borderColor:'#9E9D97', backgroundColor:'rgba(158,157,151,0.10)',  fill:true, tension:0.35, pointRadius:0, borderWidth:2},
   ];
   COL_ENTRIES.forEach(e => {
-    if (colOn(e.id))
+    if (colIn(e.id))
       datasets.push({label:'🇨🇴 '+e.label, data:sim.hist.col[e.id], borderColor:e.chartColor, backgroundColor:e.chartBg, fill:true, tension:0.35, pointRadius:0, borderWidth:2, borderDash:[5,3]});
   });
   const sameSeries = chart && chart.data.datasets.map(d => d.label).join() === datasets.map(d => d.label).join();

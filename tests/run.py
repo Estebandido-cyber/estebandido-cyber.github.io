@@ -1237,8 +1237,9 @@ def fire_sim_rules(b):
     # Colombian assets in euros grow by (1 + COP return) / (1 + peso depreciation)
     setup({**base, **zero, 'liv': 0, 'cop1': 500, 'cop1-r': 5, 'cop-depr': 3, 'cop1-edo': 0}, 0, 0, cols=('cop1',))
     near(ev("() => allRows[0].total"), ev("() => 500e6 / COP_EUR") * 1.05 / 1.03, 'peso depreciation')
-    # Edo's interest: fixed COP amount into the Fondo each year while age < 'until' (mid-year, at the mid-year rate);
-    # at that age the Edo loan (flat) moves into the Fondo; nothing when the Fondo is excluded
+    # Edo's interest: fixed COP amount into the Fondo each year (mid-year, at the mid-year rate). Edo card on = he repays
+    # at 'until': interest stops and the loan (flat) moves into the Fondo; off = never repaid: interest for the whole
+    # horizon. Nothing Colombian counts when the Fondo is excluded
     calm = {**base, **zero, 'liv': 0, 'spend2': 0, 'spend3': 0, 'cop1': 100, 'cop1-r': 0, 'cop4': 30, 'cop4-r': 0,
             'cop1-edo': 600, 'startAge': 46, 'cop1-edo-age': 49}
     fondo = lambda: ev("() => simulate().hist.col.cop1.map(v => v === null ? null : v * 1000 * COP_EUR / 1e6)")   # COP millions
@@ -1246,7 +1247,7 @@ def fire_sim_rules(b):
     close = lambda a, e, what: abs(a - e) <= 0.5e3 * ev("COP_EUR") / 1e6 or (_ for _ in ()).throw(AssertionError(f'{what}: {a} ≠ {e}'))
     setup({**calm, 'cop-depr': 0}, 0, 0, cols=('cop1',))
     f = fondo()
-    for y, e in enumerate([107.2, 114.4, 121.6, 121.6, 121.6]): close(f[y], e, f'Fondo + Edo interest, year {y}')
+    for y in range(20): close(f[y], 100 + 7.2 * (y + 1), f'Edo not repaid: interest every year, year {y}')
     setup({**calm, 'cop-depr': 3}, 0, 0, cols=('cop1',))
     near(ev("() => allRows[0].total"), ev("() => 107.2e6 / (COP_EUR * 1.03)"), 'Edo interest in euros at the mid-year rate')
     setup({**calm, 'cop-depr': 0}, 0, 0, cols=('cop1', 'cop4'))
@@ -1255,11 +1256,13 @@ def fire_sim_rules(b):
     close(f[2], 121.6, 'Fondo before repayment'); close(f[3], 151.6, 'Edo loan moves into the Fondo')
     setup({**calm, 'cop-depr': 0}, 0, 0, cols=('cop4',))
     assert ev("() => simulate().hist.col.cop1[3]") is None, 'Fondo excluded: no interest anywhere'
-    close(edo()[5], 30, 'Fondo excluded: the loan stays in the Edo card')
+    assert ev("() => simulate().hist.col.cop4[0]") is None and ev("() => simulate().initTotal") == ev("() => (S.pea+S.pee+S.av+S.cto+S.liv+S.cash+S.per)*1000"), 'Fondo excluded: the loan is not counted'
     # The Fondo card's 'in N years' boxes follow the same rules as the projection
     setup({**calm, 'cop1-r': 5, 'cop-depr': 0}, 0, 0, cols=('cop1', 'cop4'))
     close(ev("() => colCopAt('cop1', 10)"), fondo()[9], 'Fondo card projection = simulation')
     assert ev("() => [colCopAt('cop4', 3), colCopAt('cop4', 4)]") == [30, 0]
+    setup({**calm, 'cop1-r': 5, 'cop-depr': 0}, 0, 0, cols=('cop1',))
+    close(ev("() => colCopAt('cop1', 10)"), fondo()[9], 'Fondo card projection = simulation, Edo not repaid')
     m = ev("() => [migrateState({}), migrateState({ 'cop1-edo': 300, 'cop1-edo-age': 55, 'cop4-r': 2 })]")
     assert [m[0][k] for k in ('cop1-edo', 'cop1-edo-age', 'cop4-r')] == [450, 60, 0] and m[1]['cop4-r'] == 2 and m[1]['cop1-edo'] == 300, m
     assert '1,5%/month' in ev("() => (Object.assign(S, { cop4: 30, 'cop1-edo': 450 }), draw(true), document.getElementById('edo-note-fondo').textContent)")
@@ -1460,12 +1463,13 @@ def fire_apartment_live_in(b):
         ev("S['cop3-age'] = 70; draw(true)")
         assert note('ph3') == '' and 'from 70' in note('ph4')
         ev("S['cop3-age'] = 55; draw(true)")
-        # Sell = the switch, as before: capital, no saving
-        pg.click('#apt-m1')
+        # Sell = the switch: capital (counted when the Fondo is included, it goes into it at the sale age), no saving
+        ev("document.getElementById('cb-cop1').checked = true"); pg.click('#apt-m1')
         assert ev("document.getElementById('apt-note-ph3').textContent + document.getElementById('apt-note-ph4').textContent") == ''
         sell = ev("simulate()")
         assert ev("[S['cop3-live'], document.getElementById('cb-cop3').checked]") == [0, True]
-        assert sell['rows'][0]['initTotal'] > off['rows'][0]['initTotal'] and not any(r['home'] for r in sell['rows'])
+        assert sell['rows'][0]['initTotal'] - off['rows'][0]['initTotal'] > ev("S.cop3 * 1e6 / COP_EUR") - 1 and not any(r['home'] for r in sell['rows'])
+        ev("document.getElementById('cb-cop1').checked = false; draw(true)")
         # Per tab: Today = Live in it, RCC = Sell
         pg.click('#apt-m2'); pg.click('#scen-tab-1'); pg.click('#apt-m1'); pg.click('#scen-tab-0')
         assert ev("[S['cop3-live'], document.getElementById('cb-cop3').checked]") == [1, False]
@@ -1479,7 +1483,7 @@ def fire_apartment_live_in(b):
 @test
 def fire_fondo_feeds(b):
     # Dec 2026: Edo's loan, the apartment sale and the herencia move into the Fondo at their age when the Fondo and
-    # the asset are ticked (not spendable before); with the Fondo excluded they are spendable from year 1, as before
+    # the asset are ticked (counted, not spendable before); with the Fondo excluded nothing Colombian is counted
     with Server() as srv:
         ctx = new_context(b, FakeWorker())
         pg, errs = open_page(ctx, srv.base + 'FIRE_SIM.html'); wait_until(pg, lambda: pg.evaluate('cloudReady')); pg.wait_for_timeout(200)
@@ -1504,15 +1508,22 @@ def fire_fondo_feeds(b):
         assert ev("colCopAt('cop2', 5)") == 0 and ev("colCopAt('cop2', 4)") > 300
         txt = ev("document.getElementById('fondo-in').textContent")
         assert all(w in txt for w in ('Herencia at 50', 'Apartment at 52', 'Edo at 54')), txt
-        # Fondo excluded: as before (spendable from year 1), with a warning; no list on the Fondo card
-        tick('cop2'); ev("draw(true)")
+        # Fondo excluded: nothing Colombian is counted (warning on the card, no list on the Fondo card)
+        tick('cop2', 'cop3', 'cop4'); ev("draw(true)")
         assert ev("document.getElementById('feed-note-cop2').classList.contains('warn')") and ev("document.getElementById('fondo-in').textContent") == ''
-        assert ev("colCopAt('cop2', 10)") > 300, 'not moved when the Fondo is excluded'
+        assert ev("(() => { const h = simulate().hist.col; return [h.cop2[0], h.cop3[0], h.cop4[0]]; })()") == [None, None, None]
+        assert ev("simulate().initTotal") == ev("(S.pea+S.pee+S.av+S.cto+S.liv+S.cash+S.per)*1000")
+        assert ev("[hubSummary().co, document.getElementById('col-badge-header').textContent]") == [0, '0 / 4 in totals']
+        assert ev("colCopAt('cop2', 10)") > 300, 'the card still shows the asset itself'
         # Pending money is not spendable: short on cash, the herencia only helps from its age when it feeds the Fondo
         ev("Object.assign(S, {cash:0, liv:0, pea:0, cto:0, av:0, pee:0, per:0, cop1:10, 'cop2-age':60, spend2:2500, spend3:2500}); draw(true)")
         tick('cop1', 'cop2'); on = ev("simulate().lastsUntil")
-        tick('cop2'); off = ev("simulate().lastsUntil")
-        assert on is not None and (off is None or off > on) and on <= 60, (on, off)
+        tick('cop1'); off = ev("simulate().lastsUntil")
+        assert on is not None and off is not None and on <= 60 and on == off, (on, off)   # it arrives too late to help
+        # Only the Fondo is ever drawn: Edo, apartment and herencia only feed it
+        tick('cop1', 'cop2', 'cop3', 'cop4'); ev("Object.assign(S, {cop1:10, 'cop2-age':50, 'cop3-sell-age':50, 'cop1-edo-age':50})")
+        labels = ev("[...new Set(simulate().rows.flatMap(r => r.sources.map(s => s.label)))]")
+        assert 'Fondo' in labels and not any(l in labels for l in ('Edo', 'Apartment', 'Herencia')), labels
         # UI: Sell shows its age; Edo's age is on the Edo card; migration
         ev("setAptMode(1)")
         assert ev("[document.getElementById('apt-sell').hidden, !!document.querySelector('#card-cop4 #cop1-edo-age-v')]") == [False, True]
