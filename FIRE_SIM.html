@@ -792,7 +792,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
         <div class="proj-grid" id="cop2-proj"></div>
       </div>
       <div class="col-total-box">
-        <p class="col-total-label">🇨🇴 Total Colombian assets</p>
+        <p class="col-total-label">🇨🇴 Total Colombian assets (included)</p>
         <p class="col-total-now" id="cop-total-cop">—</p>
         <p class="col-total-eur" id="cop-total-eur">—</p>
         <div class="total-proj-grid" id="cop-total-proj"></div>
@@ -1371,6 +1371,7 @@ function simulate(p2Side = null, mc = null) {
 
   for (let y = 0; y < HORIZON; y++) {
     const age = sa+y, locked = y < lockYrs, phase = getPhase(age);
+    if (y === lockYrs) atLock = bPea+bAv+bCto;   // the lock lifts at the start of this year
     let spend, side, partner, ret;
     if      (phase===1) { spend=S[`p2s_${sa+1}`]??1800; side=0;                                partner=S.partner1; ret=0; }
     else if (phase===2) { spend=S[`p2s_${age}`];         side=p2Side ?? S[`p2i_${age}`];       partner=S.partner1; ret=0; }
@@ -1461,7 +1462,6 @@ function simulate(p2Side = null, mc = null) {
     }
 
     halfYear();
-    if (y === lockYrs && atLock === null) atLock = bPea+bAv+bCto;
     bPea=Math.max(0,bPea); bAv=Math.max(0,bAv); bCto=Math.max(0,bCto); bLiv=Math.max(0,bLiv); bCash=Math.max(0,bCash); bPer=Math.max(0,bPer); bPee=Math.max(0,bPee);
     COL_ENTRIES.forEach(e => { col[e.id].bal = Math.max(0, col[e.id].bal); });
 
@@ -1871,7 +1871,7 @@ function updateStickyHeader(frTotal, totCopEur, grandTotal, depleteAge) {
   document.getElementById('sh-col').textContent   = '€' + fmt(totCopEur/1000) + 'K';
   document.getElementById('sh-total').textContent = '€' + fmt(grandTotal/1000) + 'K';
   const ageEl = document.getElementById('sh-age');
-  ageEl.textContent = depleteAge ? 'Age ' + depleteAge : 'Age 90+';
+  ageEl.textContent = depleteAge ? 'Age ' + depleteAge : 'Past ' + (S.startAge + HORIZON - 1);
   ageEl.style.color = !depleteAge || depleteAge > 80 ? 'var(--color-text-success)'
     : depleteAge > 70 ? 'var(--color-text-warning)' : 'var(--color-text-danger)';
 }
@@ -1906,7 +1906,7 @@ function draw(silent) {
     (activeCount > 0 ? ' → ' + activeColEntries.map(e=>'🇨🇴 '+e.label).join(' → ') : '') + '</strong>';
 
   // ── Colombian asset cards & totals ──
-  const copEntries = COL_ENTRIES.map(e => ({ id:e.id, amtM:S[e.id], rD:S[e.id+'-r']/100 }));
+  const copEntries = activeColEntries.map(e => ({ id:e.id, amtM:S[e.id], rD:S[e.id+'-r']/100 }));   // included only
   const totCopNow  = copEntries.reduce((s,e)=>s+e.amtM, 0);
   const totCopEur  = (totCopNow * 1e6) / COP_EUR;
   COL_ENTRIES.forEach(e => {
@@ -1970,7 +1970,8 @@ function draw(silent) {
   let areTot = 0; for (let y = 0; y < 4; y++) areTot += areInYear(y);
   document.getElementById('chomage-desc').textContent =
     S.areM + ' months' + (S.areDelay ? ', starting after ' + S.areDelay + ' mo' : '') + '  ·  total €' + fmt(areTot) +
-    '  ·  in year 1: €' + fmt(areInYear(0)) + (areInYear(1) ? '  ·  year 2: €' + fmt(areInYear(1)) : '');
+    '  ·  in year 1: €' + fmt(areInYear(0)) + (areInYear(1) ? '  ·  year 2: €' + fmt(areInYear(1)) : '') +
+    '  ·  spending: €' + fmt(S[`p2s_${sa+1}`] ?? 1800) + '/mo (same as age ' + (sa+1) + ')';
   document.getElementById('ph3-label').textContent = S.pensionAge > 60 ? `Phase 3 — Winding down: age 60–${S.pensionAge-1}` : 'Phase 3 — none (pension from 60)';
   document.getElementById('ph4-label').textContent = `Phase 4 — Retirement: age ${S.pensionAge}+`;
   document.getElementById('apt-note-ph3').textContent = aptPhaseNote(60, S.pensionAge - 1, S.spend2);
@@ -2004,7 +2005,7 @@ function draw(silent) {
   const labels = sim.rows.map(r => 'Age ' + r.age);
   document.getElementById('m-atlock').textContent = fmtK(sim.atLock ?? (pea+av+cto));
   const mAge = document.getElementById('m-age');
-  mAge.textContent = depleteAge ? String(depleteAge) : '90+';
+  mAge.textContent = depleteAge ? String(depleteAge) : 'Past ' + (sa + HORIZON - 1);
   mAge.style.color = !depleteAge||depleteAge>80 ? 'var(--color-text-success)'
     : depleteAge>70 ? 'var(--color-text-warning)' : 'var(--color-text-danger)';
   const mShort = document.getElementById('m-short');

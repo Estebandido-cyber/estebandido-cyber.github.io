@@ -1188,7 +1188,7 @@ def fire_sim_rules(b):
     # One engine: break-even search, summary and table agree
     setup(base, 1800, 400)
     r = ev("() => ({ shadow: shadowRun(400), last: simulate().lastsUntil, shown: document.getElementById('m-age').textContent })")
-    assert r['shadow'] == r['last'] and r['shown'] == (str(r['last']) if r['last'] else '90+'), r
+    assert r['shadow'] == r['last'] and r['shown'] == (str(r['last']) if r['last'] else 'Past 89'), r
     # Income grows with inflation like spending (amounts are in today's euros)
     rows = ev("() => allRows.map(x => ({ age: x.age, phase: x.phase, inflow: x.inflow, spend: x.spend, y: x.year - 1 }))")
     for x in rows:
@@ -1263,6 +1263,12 @@ def fire_sim_rules(b):
     m = ev("() => [migrateState({}), migrateState({ 'cop1-edo': 300, 'cop1-edo-age': 55, 'cop4-r': 2 })]")
     assert [m[0][k] for k in ('cop1-edo', 'cop1-edo-age', 'cop4-r')] == [450, 60, 0] and m[1]['cop4-r'] == 2 and m[1]['cop1-edo'] == 300, m
     assert '1,5%/month' in ev("() => (Object.assign(S, { cop4: 30, 'cop1-edo': 450 }), draw(true), document.getElementById('edo-note-fondo').textContent)")
+    # 'PEA+AV+CTO at lock-lift' = their balance when the lock lifts: start of age startAge+lock (end of the year before)
+    setup({**base, 'lock': 3}, 1800, 400)
+    r = ev("() => { const s = simulate(), h = s.hist, y = S.lock - 1; return [s.atLock / 1000, h.pea[y] + h.av[y] + h.cto[y]]; }")
+    assert abs(r[0] - r[1]) <= 2, r
+    setup({**base, 'lock': 0}, 1800, 400)
+    assert ev("() => simulate().atLock") == ev("() => (S.pea + S.av + S.cto) * 1000"), 'lock 0: balances at departure'
     assert not errs, errs
     ctx.close()
 
