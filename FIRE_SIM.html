@@ -195,6 +195,10 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
    PHASE LABELS & PANELS
 ═══════════════════════════════════════════════ */
 .ph { font-size: 13px; font-weight: 500; margin: 12px 0 8px; padding: 6px 10px; border-radius: var(--radius-md); }
+.ph-row { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 4px; }
+.ph-cap { margin-left: auto; padding-left: 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ph-cap .tdy { font-weight: 400; opacity: .75; }
+.ph-cap:empty { display: none; }
 .ph1 { background: var(--ph1-bg); color: var(--ph1-fg); }
 .ph3 { background: var(--color-bg-warning); color: var(--color-text-warning); }
 .ph4 { background: var(--color-bg-success);  color: var(--color-text-success); }
@@ -465,6 +469,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   .mg.m-closed .mg-body { display: none; }
   .mg.m-closed .panel-title { margin: 0; }
   .mg.m-closed .ph { margin-bottom: 4px; }
+  .ph-cap { flex-basis: 100%; margin: 2px 0 0; padding-left: 0; }
   .m-note { display: none; }
   .m-note.show { display: block; }
   .m-info { display: inline-block; border: none; background: none; color: var(--color-text-tertiary); font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; }
@@ -845,7 +850,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
 
   <!-- PHASE 1 -->
   <div class="mg" id="mg-ph1">
-  <div class="mg-head" onclick="mgToggle('ph1')"><div class="ph ph1" id="ph1-label">Phase 1 — Chômage: age 46</div><span class="mg-sum" id="mg-ph1-sum"></span></div>
+  <div class="mg-head" onclick="mgToggle('ph1')"><div class="ph ph1 ph-row"><span id="ph1-label">Phase 1 — Chômage: age 46</span><span class="ph-cap" id="cap-ph1"></span></div><span class="mg-sum" id="mg-ph1-sum"></span></div>
   <div class="panel panel-chomage mg-body" style="margin-top:8px">
     <div class="row" style="margin:0 0 4px"><label>ARE net, months 1–6 (€/mo)</label><div class="stepper"><button onclick="step('salary',-50)">−</button><span class="sval" id="salary-v">2 700</span><button onclick="step('salary',50)">+</button></div></div>
     <div class="row" style="margin:0 0 4px"><label>ARE net, from month 7 (€/mo)</label><div class="stepper"><button onclick="step('are2',-50)">−</button><span class="sval" id="are2-v">2 450</span><button onclick="step('are2',50)">+</button></div></div>
@@ -860,7 +865,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
 
   <!-- PHASE 3 -->
   <div class="mg" id="mg-ph3">
-  <div class="mg-head" onclick="mgToggle('ph3')"><div class="ph ph3" style="margin-top:14px" id="ph3-label">Phase 3 — Winding down: age 60–64</div><span class="mg-sum" id="mg-ph3-sum"></span></div>
+  <div class="mg-head" onclick="mgToggle('ph3')"><div class="ph ph3 ph-row" style="margin-top:14px"><span id="ph3-label">Phase 3 — Winding down: age 60–64</span><span class="ph-cap" id="cap-ph3"></span></div><span class="mg-sum" id="mg-ph3-sum"></span></div>
   <div class="mg-body">
   <div class="row"><label>Monthly spend (€)</label><div class="stepper"><button onclick="step('spend2',-50)">−</button><span class="sval" id="spend2-v">1 800</span><button onclick="step('spend2',50)">+</button></div></div>
   <p class="apt-ph-note" id="apt-note-ph3"></p>
@@ -873,7 +878,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
 
   <!-- PHASE 4 -->
   <div class="mg" id="mg-ph4">
-  <div class="mg-head" onclick="mgToggle('ph4')"><div class="ph ph4" style="margin-top:14px" id="ph4-label">Phase 4 — Retirement: age 65+</div><span class="mg-sum" id="mg-ph4-sum"></span></div>
+  <div class="mg-head" onclick="mgToggle('ph4')"><div class="ph ph4 ph-row" style="margin-top:14px"><span id="ph4-label">Phase 4 — Retirement: age 65+</span><span class="ph-cap" id="cap-ph4"></span></div><span class="mg-sum" id="mg-ph4-sum"></span></div>
   <div class="mg-body">
   <div class="row"><label>Pension starts at</label><div class="stepper"><button onclick="step('pensionAge',-1)">−</button><span class="sval" id="pensionAge-v">Age 64</span><button onclick="step('pensionAge',1)">+</button></div></div>
   <div class="row"><label>Monthly spend (€)</label><div class="stepper"><button onclick="step('spend3',-50)">−</button><span class="sval" id="spend3-v">1 800</span><button onclick="step('spend3',50)">+</button></div></div>
@@ -1316,6 +1321,24 @@ function aptPhaseNote(from, to, spend) {
   return `🏠 ${amt}/month ${when}` + (at > from ? ' (living in the apartment)' : '') +
          (spend != null ? ` → effective €${fmt(Math.max(0, spend - save))}` : '');
 }
+// Capital when each phase starts (display only): same 'Total capital' as the table — start of the first year
+// for Phase 1, else the end of the year before — in future euros, with today's euros alongside
+function renderPhaseCaps(sim) {
+  const sa = S.startAge, rows = sim.rows;
+  const cap = (id, age) => {
+    const el = document.getElementById('cap-' + id); if (!el) return;
+    const y = age - sa;
+    if (age == null || y < 0 || y >= rows.length) { el.innerHTML = ''; return; }
+    const v = y === 0 ? rows[0].initTotal : rows[y-1].total, today = v / Math.pow(1 + S.infl/100, y);
+    el.innerHTML = v <= 0 && sim.lastsUntil !== null && sim.lastsUntil <= age
+      ? `💰 €0 <span class="tdy">· ran out at ${sim.lastsUntil}</span>`
+      : `💰 ${fmtK(v)} at start` + (y > 0 ? ` <span class="tdy">(≈ ${fmtK(today)} today)</span>` : '');
+  };
+  cap('ph1', sa);
+  cap('ph2', getP2Ages().length ? sa + 1 : null);
+  cap('ph3', S.pensionAge > 60 ? 60 : null);
+  cap('ph4', S.pensionAge);
+}
 function setAptMode(m) {
   document.getElementById('cb-cop3').checked = m === 1;
   S['cop3-live'] = m === 2 ? 1 : 0;
@@ -1716,9 +1739,10 @@ function buildPh2UI() {
 
   let html = `<div class="ph2-block">
     <div class="ph2-always">
-      <div style="font-size:13px;font-weight:500;color:var(--color-text-info);margin-bottom:10px">
-        Phase 2 — Active years: age ${sa+1}–59
+      <div class="ph-row" style="font-size:13px;font-weight:500;color:var(--color-text-info);margin-bottom:10px">
+        <span>Phase 2 — Active years: age ${sa+1}–59</span>
         <span style="font-size:11px;color:var(--color-text-secondary);font-weight:400">· ${n} yrs · total spend €${fmt(totalSpend)} · total income €${fmt(totalInc)}</span>
+        <span class="ph-cap" id="cap-ph2"></span>
       </div>
       ${aptPhaseNote(sa+1, 59, null) ? `<p class="apt-ph-note" style="margin:-4px 0 8px">${aptPhaseNote(sa+1, 59, null)}</p>` : ''}
       <div class="ph2-summary-grid">
@@ -1975,6 +1999,7 @@ function draw(silent) {
   // ── Simulation (shared engine) ──
   const sim = simulate();
   allRows = sim.rows;
+  renderPhaseCaps(sim);
   const depleteAge = sim.lastsUntil;
   const labels = sim.rows.map(r => 'Age ' + r.age);
   document.getElementById('m-atlock').textContent = fmtK(sim.atLock ?? (pea+av+cto));

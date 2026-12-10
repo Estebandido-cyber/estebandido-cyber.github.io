@@ -1516,6 +1516,30 @@ def fire_fondo_feeds(b):
         ctx.close()
 
 @test
+def fire_phase_capital(b):
+    # Each phase header shows the table's 'Total capital' when the phase starts (future €) and in today's euros
+    ctx = new_context(b, FakeWorker())
+    pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(400)
+    ev = pg.evaluate
+    ev("Object.assign(S, {startAge:47, pensionAge:67, infl:2, pea:150, cto:60, liv:30, cash:20, spend2:1800, spend3:1800}); draw(true)")
+    txt = lambda ph: ev(f"document.getElementById('cap-{ph}').textContent")
+    exp = lambda age: ev(f"""(() => {{ const y = {age} - S.startAge, v = y === 0 ? allRows[0].initTotal : allRows[y-1].total;
+        return [fmtK(v), fmtK(v / Math.pow(1 + S.infl/100, y))]; }})()""")
+    assert txt('ph1') == f"💰 {exp(47)[0]} at start", txt('ph1')
+    for ph, age in (('ph2', 48), ('ph3', 60), ('ph4', 67)):
+        v, today = exp(age)
+        assert txt(ph) == f"💰 {v} at start (≈ {today} today)", (ph, txt(ph), v, today)
+    assert ev("allRows[59 - 47].age") == 59
+    ev("S.pensionAge = 60; draw(true)")
+    assert txt('ph3') == '' and txt('ph4').startswith('💰')
+    ev("Object.assign(S, {pensionAge:67, spend2:9000, spend3:9000}); draw(true)")
+    l = ev("simulate().lastsUntil")
+    assert l is not None and l <= 67 and txt('ph4') == f"💰 €0 · ran out at {l}", (l, txt('ph4'))
+    assert ev("document.getElementById('ph1-label').textContent").startswith('Phase 1')
+    assert not errs, errs
+    ctx.close()
+
+@test
 def fire_type_and_hold(b):
     ctx = new_context(b, FakeWorker())
     pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(600)
