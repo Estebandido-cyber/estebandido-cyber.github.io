@@ -31,7 +31,7 @@ JSONH = {**CORS, 'Content-Type': 'application/json'}
 # Pages whose save function is not global (script wrapped in an IIFE): trigger via the UI
 SAVE_BY_CLICK = {'WEEK_PLANNER.html': '#clearbtn'}
 # Read-only access to another widget's cloud data (GET only, never POST)
-CROSS_READS = {'kals_track.html': {'workout'}}
+CROSS_READS = {'kals_track.html': {'workout'}, 'notes.html': {'docs'}}   # notes.html also owns 'docs' (Docs section), saved only on Docs edits
 DRIVE_STATUS_IDS = ['drive-status-bar', 'drive-status', 'statusText']
 
 
@@ -1043,41 +1043,83 @@ def bici_photo_rules(b):
 import datetime
 @test
 def docs_rules(b):
+    # Docs live in Do it! (notes.html, section #docs) since Dec 2026, still in cloud key 'docs'
     worker = FakeWorker(); ctx = new_context(b, worker)
-    pg, errs = open_page(ctx, 'docs.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
+    pg, errs = open_page(ctx, 'notes.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
     def add(url, title='', typ=None, note=''):
-        pg.click('#add-btn'); pg.fill('#f-url', url); pg.fill('#f-title', title); pg.fill('#f-note', note)
-        if typ: pg.click(f'#f-types [data-type="{typ}"]')
-        pg.click('#edit-form .save')
+        pg.click('#docs-add'); pg.fill('#docs-url', url); pg.fill('#docs-title', title); pg.fill('#docs-note', note)
+        if typ: pg.click(f'#docs-types [data-type="{typ}"]')
+        pg.click('#docs-form .save')
     add('javascript:alert(1)', 'Bad')                                         # never a clickable script link
-    assert not pg.is_hidden('#editor') and pg.evaluate('state.files.length') == 0, 'invalid link accepted'
-    pg.click('#f-cancel')
+    assert not pg.is_hidden('#docs-editor') and pg.evaluate('DOCS.files().length') == 0, 'invalid link accepted'
+    pg.click('#docs-cancel')
     add('docs.google.com/spreadsheets/d/abc', 'Budget <b>2027</b>')           # no scheme → https, type guessed
     add('https://claude.ai/artifact/123', 'FIRE plan', 'doc', 'Notes <i>x</i>')
     add('https://example.org/report.PDF?x=1')                                  # empty title → site name
-    f = pg.evaluate('state.files')
+    f = pg.evaluate('DOCS.files()')
     assert [x['type'] for x in f] == ['pdf', 'doc', 'sheet'], f                # newest first
     assert f[2]['url'] == 'https://docs.google.com/spreadsheets/d/abc' and f[0]['title'] == 'example.org', f
     assert not pg.query_selector('.ftitle b') and not pg.query_selector('.fnote i'), 'titles and notes must be escaped'
     links = pg.evaluate("[...document.querySelectorAll('.file-main')].map(a => [a.getAttribute('href'), a.target, a.rel])")
     assert links[1] == ['https://claude.ai/artifact/123', '_blank', 'noopener noreferrer'], links
     pg.click('[data-filter="sheet"]'); assert pg.evaluate("document.querySelectorAll('.file').length") == 1
-    pg.click('[data-filter="all"]'); pg.fill('#search', 'fire'); assert pg.evaluate("document.querySelectorAll('.file').length") == 1
-    pg.fill('#search', '')
-    pg.click(f'[data-edit="{f[1]["id"]}"]'); pg.fill('#f-title', 'FIRE plan v2'); pg.click('#f-types [data-type="sheet"]'); pg.click('#edit-form .save')
-    pg.click(f'[data-edit="{f[0]["id"]}"]'); pg.click('#f-del')
+    pg.click('[data-filter="all"]'); pg.fill('#docs-search', 'fire'); assert pg.evaluate("document.querySelectorAll('.file').length") == 1
+    pg.fill('#docs-search', '')
+    pg.click(f'[data-edit="{f[1]["id"]}"]'); pg.fill('#docs-title', 'FIRE plan v2'); pg.click('#docs-types [data-type="sheet"]'); pg.click('#docs-form .save')
+    pg.click(f'[data-edit="{f[0]["id"]}"]'); pg.click('#docs-del')
     assert wait_until(pg, lambda: len((worker.posted('docs') or {}).get('files', [])) == 2, 6), 'not synced'
     p = worker.posted('docs')
     assert [x['title'] for x in p['files']] == ['FIRE plan v2', 'Budget <b>2027</b>'], p['files']
     assert {k: p['hub'][k] for k in ('n', 'd', 's')} == {'n': 2, 'd': 0, 's': 2}, p['hub']
     assert p['hub']['lt'] == 'FIRE plan v2', p['hub']
+    assert 'doit-lcc' not in worker.store, 'a Docs edit must not save the post-its'
     # Another device loads it; bad entries and unknown keys from the cloud are dropped, not fatal
     bad = dict(p, extra=1, files=p['files'] + [{'id': 'x', 'url': 'javascript:1'}, {'title': 'no id', 'url': 'https://a.b'}])
     worker.store['docs'] = json.dumps(bad)
-    ctx2 = new_context(b, worker); pg2, errs2 = open_page(ctx2, 'docs.html')
+    ctx2 = new_context(b, worker); pg2, errs2 = open_page(ctx2, 'notes.html')
     assert wait_until(pg2, lambda: pg2.evaluate("document.querySelectorAll('.file').length") == 2), 'cloud data not shown'
     assert not errs and not errs2, (errs, errs2)
     ctx.close(); ctx2.close()
+
+@test
+def docs_drive_backup_and_redirect(b):
+    # Do it!'s Drive backup carries Docs; an older backup without `docs` leaves Docs untouched
+    drive = FakeDrive(); worker = FakeWorker(); ctx = new_context(b, worker, drive=drive, google_stub=True)
+    files = [{'id': 'a1', 'title': 'PEA <b>plan</b>', 'url': 'https://claude.ai/x', 'type': 'doc', 'note': '', 'added': '2026-12-01'}]
+    ctx.add_init_script("localStorage.setItem('docs_v1', %s);" % json.dumps(json.dumps({'v': 1, 'files': files})))
+    pg, errs = open_page(ctx, 'notes.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(300)
+    assert pg.evaluate("document.querySelectorAll('.file').length") == 1, 'local Docs not shown'
+    pg.evaluate('gdriveSave()'); assert wait_until(pg, lambda: drive.files, 4), 'no Drive file'
+    fid, f = next(iter(drive.files.items()))
+    saved = json.loads(f['content'])
+    assert f['name'] == 'doit_lcc_data.json' and saved['docs']['files'][0]['title'] == 'PEA <b>plan</b>', saved.get('docs')
+    pg.evaluate("document.querySelector('[data-edit=\"a1\"]').click()"); pg.click('#docs-del')   # delete it, then restore from Drive
+    assert pg.evaluate('DOCS.files().length') == 0
+    pg.evaluate('gdriveLoad()'); assert wait_until(pg, lambda: pg.evaluate('DOCS.files().length') == 1, 4), 'Docs not restored from Drive'
+    assert wait_until(pg, lambda: len((worker.posted('docs') or {}).get('files', [])) == 1, 6), 'restored Docs not synced'
+    old = dict(saved); del old['docs']; drive.files[fid]['content'] = json.dumps(old)
+    pg.evaluate("document.querySelector('[data-edit=\"a1\"]').click()"); pg.click('#docs-del')
+    pg.evaluate('gdriveLoad()'); pg.wait_for_timeout(600)
+    assert pg.evaluate('DOCS.files().length') == 0, 'old backup without docs must not touch Docs'
+    # let the waiting save finish: one sent while closing would bypass the mocked network
+    assert wait_until(pg, lambda: (worker.posted('docs') or {}).get('files') == [], 6), 'delete not synced'
+    assert not errs, errs
+    ctx.close()
+    # docs.html (old links, shortcuts) lands on the Docs section of Do it!
+    with Server() as srv:
+        ctx = new_context(b, FakeWorker()); pg, errs = open_page(ctx, srv.base + 'docs.html')
+        assert wait_until(pg, lambda: pg.url.endswith('notes.html#docs')), pg.url
+        # scrolled towards Docs: at the top, or as far as the page goes when it is short
+        assert wait_until(pg, lambda: pg.evaluate("scrollY > 0 && document.getElementById('docs').getBoundingClientRect().top < innerHeight - 150")), 'not scrolled to Docs'
+        # a Docs edit made just before leaving for the Hub still reaches the cloud (two onLeave handlers on this page)
+        worker = FakeWorker(); ctx2 = new_context(b, worker); pg2, errs2 = open_page(ctx2, srv.base + 'notes.html')
+        assert wait_until(pg2, lambda: 'docs' in worker.keys('GET')); pg2.wait_for_timeout(300)
+        pg2.evaluate('DOCS.scheduleSave()')
+        assert pg2.evaluate("localStorage.getItem('lifesync_pending_docs')") is not None, 'Docs edit not kept as pending at once'
+        pg2.wait_for_timeout(300); pg2.goto(srv.base + 'index.html')
+        assert wait_until(pg2, lambda: 'docs' in worker.keys('POST'), 5), 'Docs edit lost when leaving before the save delay'
+        assert not errs and not errs2, (errs, errs2)
+        ctx.close(); ctx2.close()
 
 @test
 def doit_postits_rules(b):
@@ -1127,27 +1169,27 @@ def docs_videos_and_links(b):
         seen.append(route.request.url)
         route.fulfill(status=200, body=json.dumps({'title': 'How <b>index</b> funds work', 'author_name': 'Money Channel'}), headers=JSONH)
     ctx.route('https://www.youtube.com/oembed**', oembed)
-    pg, errs = open_page(ctx, 'docs.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
+    pg, errs = open_page(ctx, 'notes.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
     ids = pg.evaluate("""['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1', 'youtu.be/dQw4w9WgXcQ?si=x', 'https://m.youtube.com/shorts/dQw4w9WgXcQ',
-                         'https://www.youtube.com/embed/dQw4w9WgXcQ', 'https://www.youtube.com/@chan', 'https://evil.com/watch?v=dQw4w9WgXcQ'].map(ytId)""")
+                         'https://www.youtube.com/embed/dQw4w9WgXcQ', 'https://www.youtube.com/@chan', 'https://evil.com/watch?v=dQw4w9WgXcQ'].map(DOCS.ytId)""")
     assert ids == ['dQw4w9WgXcQ'] * 4 + [None, None], ids
-    pg.click('#add-btn'); pg.fill('#f-url', 'youtu.be/dQw4w9WgXcQ')            # type guessed, title + channel filled in
-    assert wait_until(pg, lambda: pg.input_value('#f-title') == 'How <b>index</b> funds work'), 'title not filled from oEmbed'
-    assert pg.evaluate("formType") == 'video'
-    pg.click('#edit-form .save')
-    pg.click('#add-btn'); pg.fill('#f-url', 'https://www.bogleheads.org/wiki/Three-fund_portfolio'); pg.fill('#f-title', 'Three-fund')
-    pg.click('#edit-form .save')                                              # any link → Link type with the site's favicon
-    f = pg.evaluate('state.files')
+    pg.click('#docs-add'); pg.fill('#docs-url', 'youtu.be/dQw4w9WgXcQ')            # type guessed, title + channel filled in
+    assert wait_until(pg, lambda: pg.input_value('#docs-title') == 'How <b>index</b> funds work'), 'title not filled from oEmbed'
+    assert pg.evaluate("DOCS.formType()") == 'video'
+    pg.click('#docs-form .save')
+    pg.click('#docs-add'); pg.fill('#docs-url', 'https://www.bogleheads.org/wiki/Three-fund_portfolio'); pg.fill('#docs-title', 'Three-fund')
+    pg.click('#docs-form .save')                                              # any link → Link type with the site's favicon
+    f = pg.evaluate('DOCS.files()')
     assert [(x['type'], x.get('by')) for x in f] == [('other', None), ('video', 'Money Channel')], f
     imgs = pg.evaluate("[...document.querySelectorAll('.file-main img')].map(i => i.getAttribute('src'))")
     assert any('bogleheads.org' in u and 'favicons' in u for u in imgs), imgs
     assert 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg' in imgs, imgs
     assert not pg.query_selector('.ftitle b'), 'video title must be escaped'
     assert 'Money Channel' in pg.evaluate("document.querySelectorAll('.fmeta')[1].textContent")
-    pg.fill('#search', 'money'); assert pg.evaluate("document.querySelectorAll('.file').length") == 1, 'search must include the channel'
-    pg.fill('#search', '')
-    pg.click(f'[data-edit="{f[1]["id"]}"]'); pg.fill('#f-title', 'My title'); pg.click('#f-types [data-type="doc"]'); pg.click('#edit-form .save')
-    assert 'by' not in pg.evaluate('state.files')[1], 'channel kept on a non-video'
+    pg.fill('#docs-search', 'money'); assert pg.evaluate("document.querySelectorAll('.file').length") == 1, 'search must include the channel'
+    pg.fill('#docs-search', '')
+    pg.click(f'[data-edit="{f[1]["id"]}"]'); pg.fill('#docs-title', 'My title'); pg.click('#docs-types [data-type="doc"]'); pg.click('#docs-form .save')
+    assert 'by' not in pg.evaluate('DOCS.files()')[1], 'channel kept on a non-video'
     assert wait_until(pg, lambda: len((worker.posted('docs') or {}).get('files', [])) == 2, 6), 'not synced'
     assert not errs, errs
     ctx.close()
@@ -1727,7 +1769,7 @@ def hub_renders_from_summaries_only(b):
     assert wait_until(pg, lambda: '850' in stats_text(pg, 'calc')), 'Hub did not render summaries'
     pg.wait_for_timeout(300)
     assert worker.keys('GET') == set(), f'Hub fetched full payloads although summaries exist: {worker.keys("GET")}'
-    t = {k: stats_text(pg, k) for k in ('notes', 'tracker', 'calc', 'planner', 'fire', 'workout', 'kals', 'lukas', 'bici', 'docs')}
+    t = {k: stats_text(pg, k) for k in ('notes', 'tracker', 'calc', 'planner', 'fire', 'workout', 'kals', 'lukas', 'bici')}
     assert '<b>bold</b> & co' in t['notes'] and not pg.query_selector('#stats-notes b'), 'Do it! text must be escaped'
     assert '43' in t['tracker'], t['tracker']
     assert '90%' in t['tracker'], t['tracker']
@@ -1743,8 +1785,8 @@ def hub_renders_from_summaries_only(b):
     assert '-4.2%' in t['lukas'], t['lukas']
     assert '4 rides' in t['bici'] and '57 squares' in t['bici'] and '3×3' in t['bici'] and 'Saône <b>banks</b>' in t['bici'], t['bici']
     assert not pg.query_selector('#stats-bici b'), 'Bici ride title must be escaped'
-    assert '7' in t['docs'] and '3' in t['docs'] and '2' in t['docs'] and 'Budget <i>2027</i>' in t['docs'], t['docs']
-    assert not pg.query_selector('#stats-docs i'), 'Docs title must be escaped'
+    foot = pg.evaluate("document.getElementById('footer-notes').textContent")
+    assert '7 docs' in foot and not pg.query_selector('.tile-docs'), f'Docs = a count on the Do it! tile, no tile of its own: {foot}'
     foot = pg.evaluate("document.getElementById('footer-tracker').textContent")
     assert foot.startswith('Last logged'), f'footer must come from the cloud save time: {foot!r}'
     assert not errs, errs
@@ -2163,17 +2205,17 @@ def seed_ordered(worker, P, layout=None, layout_at='2026-10-20T08:00:00Z'):
     seed_hub(worker, P)
     order = ['kalstrack', 'xpenser', 'workout', 'lukas-flow', 'fire-sim', 'xpenses-calculator', 'weekplanner', 'doit-lcc', 'bici']
     for i, k in enumerate(order): worker.meta[k]['savedAt'] = '2026-10-20T%02d:00:00Z' % (12 - i)
-    worker.meta['docs']['savedAt'] = '2026-10-20T13:00:00Z'                 # newest save, yet Docs stays last
+    worker.meta['docs']['savedAt'] = '2026-10-20T13:00:00Z'                 # newest save, yet no Docs tile (inside Do it!)
     if layout is not None: worker.meta['hub-layout'] = {'savedAt': layout_at, 'hub': layout}
 
 @test
 def hub_order_pins_and_more(b):
-    P = periods_now(); worker = FakeWorker(); seed_ordered(worker, P, {'pins': ['calc', 'notes'], 'more': ['planner', 'strat']})
+    P = periods_now(); worker = FakeWorker(); seed_ordered(worker, P, {'pins': ['calc', 'notes', 'docs'], 'more': ['planner', 'strat']})   # 'docs': old layout
     del worker.meta['weekplanner']['hub']                                   # More tile without summary
     worker.store['weekplanner'] = json.dumps({'curWeek': 0, 'weekPlaces': [{'a': {'d': 0, 'dur': 7}}], 'acts': [], 'weekNotes': []})
     ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'index.html')
-    expect = ['calc', 'notes', 'kals', 'tracker', 'workout', 'lukas', 'fire', 'bici', 'docs']
+    expect = ['calc', 'notes', 'kals', 'tracker', 'workout', 'lukas', 'fire', 'bici']
     assert wait_until(pg, lambda: pg.evaluate(ORDER_JS) == expect), f'order: {pg.evaluate(ORDER_JS)}'
     assert pg.evaluate("document.querySelector('#more-count').textContent") == '2'
     assert not pg.query_selector('#more-tiles .tile'), 'More must start collapsed'
@@ -2277,7 +2319,7 @@ def hub_layout_newest_copy_wins(b):
 # ── Leaving a widget right after an edit (bug 2026-10-21: edit not in the Hub / lost on reopen) ──
 DEBOUNCED = {'notes.html': "scheduleCfSave()", 'XPENSES_CALCULATOR.html': "cloudSave()", 'FIRE_SIM.html': "cloudSaveDebounced()",
              'workout_dashboard.html': "cloudSave()", 'kals_track.html': "scheduleCloudsave()", 'bici.html': "scheduleCloudsave()",
-             'lukas_analyzer.html': "debouncedCloudSave()", 'WEEK_PLANNER.html': "#clearbtn", 'docs.html': "scheduleCloudsave()"}
+             'lukas_analyzer.html': "debouncedCloudSave()", 'WEEK_PLANNER.html': "#clearbtn"}
 
 # Over http like the real site: under file:// Chromium sometimes does not show the next page a
 # localStorage write made just before navigating (measured ~1/30), which made these tests flaky.

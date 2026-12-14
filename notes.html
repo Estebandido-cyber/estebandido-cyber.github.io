@@ -286,6 +286,79 @@
   .empty-state { text-align: center; padding: 40px 20px; color: var(--ink-faint); font-size: 13px; border: 1px dashed var(--border); border-radius: 8px; }
   .empty-state .icon { font-size: 28px; margin-bottom: 8px; opacity: 0.4; }
 
+  /* ═══════════════════════════════════════
+     SECTION 4 — DOCS (was docs.html until Dec 2026)
+     Its own palette names, mapped onto Do it!'s colours; everything scoped to .docs-area / .docs-overlay
+  ═══════════════════════════════════════ */
+  .docs-area, .docs-overlay {
+    --card: var(--linen); --sub: var(--bg2);
+    --text: var(--ink); --text2: var(--ink-dim); --text3: #857d6c;
+    --border2: rgba(240,234,216,0.18);
+    --acc: var(--accent); --acc-bg: rgba(232,162,58,0.16); --acc-tx: #f3c47a; --on-acc: #1c1a17; --danger: var(--red);
+    --t-doc: #60a5fa; --t-sheet: #4ade80; --t-slides: #fb923c; --t-pdf: #f87171; --t-video: #fb7185; --t-other: #9ca3af;
+  }
+  .docs-area :where(button:not(.btn), input), .docs-overlay :where(button, input, textarea) { font: inherit; color: inherit; }   /* low specificity: .chip etc. set their own size */
+  .docs-area button, .docs-overlay button { cursor: pointer; }
+  .docs-area { grid-column: 1 / -1; grid-row: 3; min-width: 0; scroll-margin-top: 72px; }
+  .docs-count { color: var(--ink-dim); margin-left: 4px; }
+  .docs-head-right { display: flex; align-items: center; gap: 10px; }
+  .docs-head-right .cf-sync-status { min-width: 0; }
+  .docs-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  #docs-search { flex: 1 1 220px; min-width: 0; border: 1px solid var(--border2); background: var(--card); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  #docs-search:focus, .docs-field input:focus, .docs-field textarea:focus { outline: 2px solid var(--acc); outline-offset: -1px; }
+  .docs-area .chips, .docs-types { display: flex; gap: 6px; flex-wrap: wrap; }
+  .docs-area .chip, .docs-overlay .chip { border: 1px solid var(--border2); background: var(--card); border-radius: 99px; padding: 6px 11px; font-size: 13px; color: var(--text2); white-space: nowrap; }
+  .docs-area .chip.on, .docs-overlay .chip.on { background: var(--acc-bg); border-color: var(--acc); color: var(--acc-tx); font-weight: 700; }
+  .docs-area .chip small { opacity: 0.75; margin-left: 3px; }
+  #docs-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+  @media (max-width: 700px) { #docs-list { grid-template-columns: 1fr; } }
+  .docs-area .file { display: flex; align-items: stretch; background: var(--card); border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+  .docs-area .file:hover { border-color: var(--border2); }
+  .docs-area .file-main { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; padding: 11px 4px 11px 12px; color: inherit; text-decoration: none; }
+  .docs-area .ficon { --c: var(--t-other); flex: none; width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px;
+           background: color-mix(in srgb, var(--c) 16%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); position: relative; overflow: hidden; }
+  .docs-area .ficon img { position: absolute; inset: 0; margin: auto; width: 24px; height: 24px; border-radius: 4px; background: var(--card); }
+  .docs-area .vthumb { position: relative; flex: none; width: 112px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden;
+            background: color-mix(in srgb, var(--t-video) 16%, var(--card)); border: 1px solid color-mix(in srgb, var(--t-video) 40%, transparent);
+            display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .docs-area .vthumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .docs-area .vthumb .play { position: absolute; right: 5px; bottom: 5px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,0.65);
+                  color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; padding-left: 2px; }
+  @media (max-width: 420px) { .docs-area .vthumb { width: 96px; } }
+  .docs-area .file-main:has(.vthumb) { padding-top: 9px; padding-bottom: 9px; }
+  .docs-area .file-main:has(.vthumb) .ftitle { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 14px; line-height: 1.25; }
+  .docs-area .ftext { min-width: 0; flex: 1; }
+  .docs-area .ftitle { font-size: 15px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .docs-area .fmeta { font-size: 12px; color: var(--text3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .docs-area .fmeta b { font-weight: 600; color: var(--c, var(--text2)); }
+  .docs-area .fnote { font-size: 12px; color: var(--text2); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .docs-area .fedit { flex: none; width: 44px; border: none; border-left: 1px solid var(--border); background: none; color: var(--text3); font-size: 16px; border-radius: 0 12px 12px 0; }
+  .docs-area .fedit:hover { color: var(--acc); background: var(--sub); }
+  .docs-area .empty { text-align: center; color: var(--text2); padding: 32px 16px; font-size: 13px; line-height: 1.6; grid-column: 1 / -1; border: 1px dashed var(--border); border-radius: 8px; }
+  .docs-overlay { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 12px; }
+  .docs-overlay[hidden], .docs-overlay [hidden] { display: none !important; }
+  .docs-sheet { width: 100%; max-width: 480px; max-height: 100%; overflow-y: auto; background: var(--card); color: var(--text); border: 1px solid var(--border2); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .docs-sheet h2 { font-size: 17px; font-weight: 600; }
+  .docs-field { display: flex; flex-direction: column; gap: 5px; }
+  .docs-field > span { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text2); }
+  .docs-field input, .docs-field textarea { border: 1px solid var(--border2); background: var(--sub); border-radius: 10px; padding: 9px 11px; font-size: 14px; width: 100%; }
+  .docs-field textarea { resize: vertical; min-height: 54px; }
+  .docs-err { font-size: 12px; color: var(--danger); }
+  .docs-actions { display: flex; gap: 8px; align-items: center; }
+  .docs-actions button { border: 1px solid var(--border2); background: var(--sub); border-radius: 10px; padding: 9px 14px; font-size: 14px; }
+  .docs-actions .save { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; margin-left: auto; }
+  .docs-actions .del { color: var(--danger); }
+  @media (max-width: 600px) {   /* phone: the form sits at the bottom, closer to the thumb */
+    .docs-overlay { align-items: flex-end; padding: 0; }
+    .docs-sheet { border-radius: 14px 14px 0 0; max-height: 92vh; max-height: 92dvh; }
+  }
+  @media (max-height: 620px) {   /* tablet landscape (596 px tall): tighter form so Save stays visible */
+    .docs-sheet { gap: 8px; padding: 12px 16px; }
+    .docs-field textarea { min-height: 40px; }
+  }
+  .btn-jump { background: transparent; border: 1px solid rgba(232,162,58,0.45); color: var(--accent); font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.5px; padding: 6px 12px; border-radius: 6px; cursor: pointer; text-transform: uppercase; transition: all 0.15s; }
+  .btn-jump:hover { background: rgba(232,162,58,0.12); }
+
   /* ─── DRIVE ACTION BUTTONS ─── */
   .btn-drive { background:#1a73e8; border-color:#1a73e8; color:#fff; font-family:'DM Mono',monospace; font-size:11px; font-weight:500; letter-spacing:0.5px; padding:6px 12px; border-radius:6px; cursor:pointer; border:1px solid transparent; transition:all 0.15s; display:inline-flex; align-items:center; gap:5px; text-transform:uppercase; }
   .btn-drive:hover { background:#1557b0; border-color:#1557b0; }
@@ -330,6 +403,7 @@
     .postit { width: 220px; }
     .editor-area { grid-column: 1; grid-row: 2; }
     .notes-area { grid-column: 1; grid-row: 3; min-width: 0; max-width: 100%; width: 100%; }
+    .docs-area { grid-column: 1; grid-row: 4; }
   }
   @media (max-width: 600px) {
     .postit { width: 100%; }
@@ -339,6 +413,8 @@
     .hdr-spacer { display: none; }
     .hdr-actions { width: 100%; justify-content: flex-start; gap: 8px; }
     .main-layout { padding: 12px 16px 24px; }
+    .docs-area { scroll-margin-top: 104px; }   /* header wraps to two rows */
+    .jump-txt { display: none; }               /* icon only, so the header actions stay on one row */
   }
 </style>
 </head>
@@ -380,6 +456,7 @@
   <div class="hdr-spacer"></div>
   <div class="hdr-actions">
     <span class="cf-sync-status" id="cf-sync-status"></span>
+    <button class="btn-jump" id="docs-jump" onclick="goToDocs()" title="Go to Docs">🗂<span class="jump-txt"> Docs</span></button>
     <button class="btn-drive" id="drive-save-btn" onclick="gdriveSave()" title="Save to Google Drive">☁ GD Save</button>
     <button class="btn-drive" id="drive-load-btn" onclick="gdriveLoad()" title="Load from Google Drive">☁ GD Load</button>
   </div>
@@ -449,6 +526,38 @@
     <div class="notes-list" id="notes-list"></div>
   </div>
 
+  <!-- SECTION 4: DOCS — links to files, videos, sites (was docs.html; own cloud key 'docs') -->
+  <section class="docs-area" id="docs">
+    <div class="section-header">
+      <div class="section-label">Docs<span class="docs-count" id="docs-count"></span></div>
+      <div class="docs-head-right">
+        <span class="cf-sync-status" id="docs-sync-status"></span>
+        <button class="btn btn-primary btn-sm" id="docs-add" type="button">+ Add</button>
+      </div>
+    </div>
+    <div class="docs-toolbar">
+      <input id="docs-search" type="search" placeholder="Search title, note or site…" autocomplete="off">
+      <div class="chips" id="docs-filters"></div>
+    </div>
+    <div id="docs-list"></div>
+  </section>
+
+</div>
+
+<div class="docs-overlay" id="docs-editor" hidden>
+  <form class="docs-sheet" id="docs-form" novalidate>
+    <h2 id="docs-form-title">Add file</h2>
+    <label class="docs-field"><span>Link</span><input id="docs-url" type="url" inputmode="url" placeholder="https://… — Claude, Drive, YouTube, any site" autocomplete="off"></label>
+    <label class="docs-field"><span>Title</span><input id="docs-title" type="text" maxlength="120" placeholder="e.g. FIRE budget 2027 (YouTube: filled in)" autocomplete="off"></label>
+    <div class="docs-field"><span>Type</span><div class="docs-types" id="docs-types"></div></div>
+    <label class="docs-field"><span>Note (optional)</span><textarea id="docs-note" maxlength="500" rows="2"></textarea></label>
+    <div class="docs-err" id="docs-err"></div>
+    <div class="docs-actions">
+      <button type="button" class="del" id="docs-del" hidden>Delete</button>
+      <button type="button" id="docs-cancel">Cancel</button>
+      <button type="submit" class="save">Save</button>
+    </div>
+  </form>
 </div>
 
 <div class="save-indicator" id="save-indicator">
@@ -1204,12 +1313,14 @@ const DRIVE = LifeDrive.create({
   filename: GD_FILENAME,
   status: gdStatus,
   busy: gdSetBusy,
-  payload: () => ({ version: 1, exportedAt: new Date().toISOString(), data: state }),
+  // `docs` added Dec 2026 (Docs moved in); older backup files without it leave Docs untouched
+  payload: () => ({ version: 1, exportedAt: new Date().toISOString(), data: state, docs: DOCS.data() }),
   apply: payload => {
       if (!payload.data) throw new Error('Invalid format');
       applyStateData(payload.data);
       saveToLS();
       renderAll();
+      if (payload.docs) DOCS.restore(payload.docs);
     },
 });
 function gdriveSave() { DRIVE.save(); }
@@ -1292,6 +1403,273 @@ async function cloudLoad() {
 }
 
 // ═══════════════════════════════════════════════
+// DOCS — a synced list of links: files (Claude Docs/Sheets, Drive, PDFs…), videos, any site.
+// Was its own widget (docs.html) until Dec 2026; same data, same cloud key 'docs' and localStorage
+// 'docs_v1', only the page changed. Kept in its own scope: Do it! already has state/render/cloudSave.
+// Nothing is embedded: a tap opens the link in a new tab (owner, 2026-12-06).
+// YouTube: thumbnail from i.ytimg.com (no API key), title + channel from YouTube's oEmbed (CORS-enabled),
+// best effort — the owner can always type them. Other links: the site's favicon.
+// ═══════════════════════════════════════════════
+const DOCS = (() => {
+  const LS_KEY = 'docs_v1';
+  const TYPES = {
+    doc:    { label: 'Doc',    icon: '📄', c: 'var(--t-doc)' },
+    sheet:  { label: 'Sheet',  icon: '📊', c: 'var(--t-sheet)' },
+    slides: { label: 'Slides', icon: '📽️', c: 'var(--t-slides)' },
+    pdf:    { label: 'PDF',    icon: '📕', c: 'var(--t-pdf)' },
+    video:  { label: 'Video',  icon: '🎬', c: 'var(--t-video)' },
+    other:  { label: 'Link',   icon: '🔗', c: 'var(--t-other)' },   // key stays 'other' (saved data)
+  };
+  let docs = { v: 1, files: [] };   // files: newest first; file = { id, title, url, type, note, added: 'YYYY-MM-DD', by? (video channel) }
+  let filter = 'all', query = '';
+  const $ = id => document.getElementById(id);
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  function todayKey() {   // local (Paris) date, never UTC
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function fmtDate(k) { return new Date(k + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); }
+  // Only http(s) links are accepted (a javascript: link must never become clickable)
+  function cleanUrl(u) {
+    let s = String(u || '').trim();
+    if (s && !/^[a-z][a-z0-9+.-]*:/i.test(s)) s = 'https://' + s;
+    try { const x = new URL(s); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : null; } catch (_) { return null; }
+  }
+  function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } }
+  // YouTube video id from any usual link form (watch, youtu.be, shorts, embed, live, m./music.)
+  function ytId(u) {
+    let x; try { x = new URL(cleanUrl(u) || ''); } catch (_) { return null; }
+    const h = x.hostname.replace(/^(www|m|music)\./, '');
+    let id = null;
+    if (h === 'youtu.be') id = x.pathname.split('/')[1];
+    else if (h === 'youtube.com' || h === 'youtube-nocookie.com')
+      id = x.pathname === '/watch' ? x.searchParams.get('v') : (x.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?#]+)/) || [])[1];
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+  }
+  // Best guess from the link; the owner can always change it (claude.ai links don't say what they are)
+  function guessType(u) {
+    const s = String(u || '').toLowerCase();
+    if (ytId(u) || /(^|\/\/|\.)vimeo\.com\/\d/.test(s)) return 'video';
+    if (/docs\.google\.com\/spreadsheets|\.xlsx?(\?|#|$)|\.csv(\?|#|$)/.test(s)) return 'sheet';
+    if (/docs\.google\.com\/presentation|\.pptx?(\?|#|$)/.test(s)) return 'slides';
+    if (/\.pdf(\?|#|$)/.test(s)) return 'pdf';
+    if (/docs\.google\.com\/document|\.docx?(\?|#|$)|claude\.ai\//.test(s)) return 'doc';
+    return cleanUrl(u) && !/claude\.ai/.test(s) ? 'other' : null;   // any other site → Link
+  }
+
+  // ── storage + Cloudflare sync (key 'docs') ──
+  function cleanFile(f) {
+    if (!f || typeof f.id !== 'string' || !f.id) return null;
+    const url = cleanUrl(f.url);
+    if (!url) return null;
+    const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+    return { id: f.id.slice(0, 40), title: str(f.title, 120) || hostOf(url), url, type: TYPES[f.type] ? f.type : 'other',
+             note: str(f.note, 500), added: /^\d{4}-\d\d-\d\d$/.test(f.added || '') ? f.added : todayKey(),
+             ...(typeof f.by === 'string' && f.by.trim() ? { by: f.by.trim().slice(0, 80) } : {}) };
+  }
+  function normalize(data) {   // unknown keys are ignored, bad entries dropped
+    if (!data || typeof data !== 'object' || !Array.isArray(data.files)) return null;
+    const seen = new Set();
+    return { v: 1, files: data.files.map(cleanFile).filter(f => f && !seen.has(f.id) && seen.add(f.id)) };
+  }
+  function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(docs)); } catch (_) {} }
+  function loadLocal() { try { const s = normalize(JSON.parse(localStorage.getItem(LS_KEY))); if (s) docs = s; } catch (_) {} }
+  function persist() { saveLocal(); scheduleSave(); }
+
+  const CLOUD_DOCS = LifeSync.cloud('docs');
+  let saveTimer = null;
+  function status(msg, type) {
+    const el = $('docs-sync-status');
+    el.textContent = msg;
+    el.className = 'cf-sync-status' + (type ? ' ' + type : '');
+  }
+  // Small summary (no timestamps inside); the Hub's Do it! tile shows `n`
+  function hubSummary() {
+    const f = docs.files;
+    if (!f.length) return {};
+    const n = t => f.filter(x => x.type === t).length;
+    const last = f.reduce((a, b) => (b.added > a.added ? b : a), f[0]);   // newest first on ties (list order)
+    return { n: f.length, d: n('doc'), s: n('sheet'), la: last.added, lt: last.title.slice(0, 40) };
+  }
+  function payload() { return { v: 1, files: docs.files, hub: hubSummary() }; }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    CLOUD_DOCS.stage(payload());   // kept as pending now, so leaving before the upload loses nothing
+    saveTimer = setTimeout(() => { saveTimer = null; save(); }, 3000);
+  }
+  LifeSync.onLeave(() => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; save(); } });
+  async function save() {
+    try {
+      status('Syncing…', 'working');
+      await CLOUD_DOCS.put(payload());
+      status('⬤ Synced at ' + LifeSync.time(), 'ok');
+    } catch (e) {
+      console.warn('Docs cloud save failed', e);
+      status('⬤ Sync failed', 'err');
+    }
+  }
+  async function load() {
+    try {
+      const s = normalize(await CLOUD_DOCS.get());
+      if (s) { docs = s; saveLocal(); render(); }
+      status('⬤ Synced at ' + LifeSync.time(), 'ok');
+    } catch (e) {
+      console.warn('Docs cloud load failed', e);
+      status('⬤ Sync failed', 'err');
+    }
+  }
+
+  // ── render ──
+  function visibleFiles() {
+    const q = query.trim().toLowerCase();
+    return docs.files.filter(f => (filter === 'all' || f.type === filter) &&
+      (!q || (f.title + ' ' + f.note + ' ' + (f.by || '') + ' ' + hostOf(f.url)).toLowerCase().includes(q)));
+  }
+  function render() {
+    const counts = {};
+    docs.files.forEach(f => { counts[f.type] = (counts[f.type] || 0) + 1; });
+    if (filter !== 'all' && !counts[filter]) filter = 'all';
+    $('docs-count').textContent = docs.files.length ? ' · ' + docs.files.length : '';
+    const chips = [['all', 'All', docs.files.length]].concat(Object.keys(TYPES).filter(t => counts[t]).map(t => [t, TYPES[t].icon + ' ' + TYPES[t].label, counts[t]]));
+    $('docs-filters').innerHTML = chips.map(([k, l, n]) =>
+      `<button type="button" class="chip${filter === k ? ' on' : ''}" data-filter="${k}">${l}<small>${n}</small></button>`).join('');
+
+    const list = $('docs-list');
+    const files = visibleFiles();
+    if (!docs.files.length) {
+      list.innerHTML = '<div class="empty">Nothing saved yet.<br>Tap <b>+ Add</b> and paste a link: a Claude Doc or Sheet, Google Drive, a PDF, a YouTube video, any site…</div>';
+      return;
+    }
+    if (!files.length) { list.innerHTML = '<div class="empty">Nothing matches.</div>'; return; }
+    list.innerHTML = files.map(f => {
+      const t = TYPES[f.type], host = hostOf(f.url), yt = f.type === 'video' && ytId(f.url);
+      // Images are extras: if one fails to load it is removed and the emoji shows (see the error listener below)
+      const pic = yt ? `<span class="vthumb">${t.icon}<img src="https://i.ytimg.com/vi/${yt}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="play">▶</span></span>`
+        : `<span class="ficon" style="--c:${t.c}">${t.icon}${f.type === 'other' ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
+      return `<div class="file" style="--c:${t.c}">
+        <a class="file-main" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">
+          ${pic}
+          <span class="ftext">
+            <div class="ftitle">${esc(f.title)}</div>
+            <div class="fmeta"><b>${t.label}</b> · ${esc(f.by || host)} · ${fmtDate(f.added)}</div>
+            ${f.note ? `<div class="fnote">${esc(f.note)}</div>` : ''}
+          </span>
+        </a>
+        <button type="button" class="fedit" data-edit="${esc(f.id)}" title="Edit" aria-label="Edit ${esc(f.title)}">✎</button>
+      </div>`;
+    }).join('');
+  }
+
+  // ── add / edit ──
+  let editing = null, formType = null, typeTouched = false, formBy = '', autoTitle = '';
+  function paintTypes() {
+    $('docs-types').innerHTML = Object.entries(TYPES).map(([k, t]) =>
+      `<button type="button" class="chip${formType === k ? ' on' : ''}" data-type="${k}">${t.icon} ${t.label}</button>`).join('');
+  }
+  function openEditor(id) {
+    editing = id ? docs.files.find(f => f.id === id) || null : null;
+    $('docs-form-title').textContent = editing ? 'Edit file' : 'Add file';
+    $('docs-url').value = editing ? editing.url : '';
+    $('docs-title').value = editing ? editing.title : '';
+    $('docs-note').value = editing ? editing.note : '';
+    formType = editing ? editing.type : 'doc';
+    typeTouched = !!editing;
+    formBy = editing ? editing.by || '' : ''; autoTitle = '';
+    $('docs-del').hidden = !editing;
+    $('docs-err').textContent = '';
+    paintTypes();
+    $('docs-editor').hidden = false;
+    if (!editing) $('docs-url').focus();
+  }
+  function closeEditor() { $('docs-editor').hidden = true; editing = null; }
+  function saveEditor() {
+    const url = cleanUrl($('docs-url').value);
+    if (!url) { $('docs-err').textContent = 'Paste a valid link (https://…).'; $('docs-url').focus(); return; }
+    const title = $('docs-title').value.trim().slice(0, 120) || hostOf(url);
+    const note = $('docs-note').value.trim().slice(0, 500);
+    const by = formType === 'video' && formBy ? { by: formBy } : {};
+    if (editing) { delete editing.by; Object.assign(editing, { url, title, note, type: formType }, by); }
+    else docs.files.unshift({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, url, type: formType, note, added: todayKey(), ...by });
+    closeEditor(); render(); persist();
+  }
+  function deleteEditing() {
+    if (!editing) return;
+    const i = docs.files.indexOf(editing);
+    if (i >= 0) docs.files.splice(i, 1);
+    showToast('Deleted “' + editing.title + '”');
+    closeEditor(); render(); persist();
+  }
+
+  // YouTube title + channel (oEmbed). Fills the title only if it is empty or still our own earlier fill.
+  let infoTimer = null, infoSeq = 0;
+  function fetchVideoInfo() {
+    clearTimeout(infoTimer);
+    const id = ytId($('docs-url').value);
+    if (!id) return;
+    const seq = ++infoSeq;
+    infoTimer = setTimeout(async () => {
+      try {
+        const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
+        if (!r.ok) return;
+        const j = await r.json();
+        if (seq !== infoSeq || $('docs-editor').hidden || ytId($('docs-url').value) !== id) return;
+        const title = typeof j.title === 'string' ? j.title.trim().slice(0, 120) : '';
+        const cur = $('docs-title').value.trim();
+        if (title && (!cur || cur === autoTitle)) { $('docs-title').value = title; autoTitle = title; }
+        if (typeof j.author_name === 'string') formBy = j.author_name.trim().slice(0, 80);
+      } catch (_) {}   // offline or blocked: the owner types the title
+    }, 350);
+  }
+
+  function init() {
+    $('docs-add').addEventListener('click', () => openEditor(null));
+    $('docs-cancel').addEventListener('click', closeEditor);
+    $('docs-del').addEventListener('click', deleteEditing);
+    $('docs-form').addEventListener('submit', e => { e.preventDefault(); saveEditor(); });
+    $('docs-editor').addEventListener('click', e => { if (e.target.id === 'docs-editor') closeEditor(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('docs-editor').hidden) closeEditor(); });
+    $('docs-types').addEventListener('click', e => {
+      const b = e.target.closest('[data-type]'); if (!b) return;
+      formType = b.dataset.type; typeTouched = true; paintTypes();
+    });
+    $('docs-url').addEventListener('input', () => {
+      if (!typeTouched) {
+        const g = guessType($('docs-url').value);
+        if (g && g !== formType) { formType = g; paintTypes(); }
+      }
+      fetchVideoInfo();
+    });
+    $('docs-filters').addEventListener('click', e => {
+      const b = e.target.closest('[data-filter]'); if (!b) return;
+      filter = b.dataset.filter; render();
+    });
+    $('docs-search').addEventListener('input', e => { query = e.target.value; render(); });
+    $('docs-list').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);   // broken thumb/favicon → emoji
+    $('docs-list').addEventListener('click', e => {
+      const b = e.target.closest('[data-edit]'); if (b) openEditor(b.dataset.edit);
+    });
+    loadLocal();
+    render();
+    load();
+  }
+
+  return {
+    init, ytId, scheduleSave,
+    files: () => docs.files,
+    formType: () => formType,
+    data: () => ({ v: 1, files: docs.files }),
+    // Drive restore: replaces the list (bad entries dropped) and syncs it
+    restore(data) { const s = normalize(data); if (!s) return; docs = s; render(); persist(); },
+  };
+})();
+
+// Header "🗂 Docs" button (and docs.html, which redirects to notes.html#docs)
+function goToDocs(smooth = true) {
+  document.getElementById('docs').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+}
+
+// ═══════════════════════════════════════════════
 // RENDER ALL
 // ═══════════════════════════════════════════════
 
@@ -1307,6 +1685,8 @@ function renderAll() {
 loadFromLS();
 renderAll();
 cloudLoad();
+DOCS.init();
+if (location.hash === '#docs') requestAnimationFrame(() => goToDocs(false));
 </script>
 </body>
 </html>
