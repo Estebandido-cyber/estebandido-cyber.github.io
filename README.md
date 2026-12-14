@@ -12,7 +12,7 @@ and can be backed up manually to Google Drive.
 | Widget | File | Cloud key | Drive backup file | Main localStorage key |
 |---|---|---|---|---|
 | Hub | `index.html` | `hub-layout` (+ reads `GET /hub`) | — | `lifehub_theme`, `lifehub_layout`, `lifehub_order` |
-| Life Command Center (DOit!) | `notes.html` | `doit-lcc` | `doit_lcc_data.json` | `doit_lcc_v1` |
+| FIRE Command Center (Do it!) | `notes.html` | `doit-lcc` | `doit_lcc_data.json` | `doit_lcc_v1` |
 | Xpenser Tracker | `XPENSE_TRACKER.html` | `xpenser` | `xpenser_data.json` | `depenses_data_v1` (+ `_settings_v1`, `_cashflow_v1`, `_notes_v1`) |
 | Workout Insights | `workout_dashboard.html` | `workout` | `workout_insights_data.json` | `workout_insights_v3` |
 | KALS Balance | `kals_track.html` | `kalstrack` (+ reads `workout`) | `kalstrack_data.json` | `kals_balance_v1` (+ `kals_balance_range`) |
@@ -75,7 +75,7 @@ edits are flushed first (`LifeSync.flushPending()`).
 
 | Widget | `hub` fields |
 |---|---|
-| Do it! | `nToday`, `nWeek`, `today[]`, `week[]` (≤ 5 open items each, ≤ 40 chars, trimmed to fit) |
+| Do it! | `nToday`, `nWeek`, `today[]`, `week[]` = first and second post-it on screen (≤ 5 open items each, ≤ 40 chars, trimmed to fit), `tT`/`tW` = their titles (`tW` null = only one post-it) |
 | Xpenser | `w`, `wT`, `m`, `mT`, `mInc`, `y`, `yT`, `yInc` (year income; tile shows Saved = income − expenses for month and year) |
 | Xpenses Calculator | `now`/`fire`: `{ leftover, net, income }` |
 | Week Plan | `week`, `hours`, `free` (weekdays with < 2 h) |

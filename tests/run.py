@@ -1080,6 +1080,46 @@ def docs_rules(b):
     ctx.close(); ctx2.close()
 
 @test
+def doit_postits_rules(b):
+    # Old save (no order/titles): Week shown (has items), Later hidden; items without ids get one
+    old = {'postits': {'today': {'items': [{'text': 'A', 'done': False}], 'color': 'pink'},
+                       'week': {'items': [{'text': 'W', 'done': False}], 'hidden': False},
+                       'later': {'items': [], 'hidden': True}, 'junk': 5}, 'notes': [], 'extra': 1}
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    ctx.add_init_script("localStorage.setItem('doit_lcc_v1', %s);" % json.dumps(json.dumps(old)))
+    pg, errs = open_page(ctx, 'notes.html'); wait_until(pg, lambda: 'doit-lcc' in worker.keys('GET')); pg.wait_for_timeout(200)
+    titles = lambda: pg.evaluate("[...document.querySelectorAll('.postit-title')].map(t => t.textContent)")
+    assert titles() == ['Today', 'Week'] and pg.evaluate('state.order') == ['today', 'week'], titles()
+    assert pg.evaluate("state.postits.today.color") == 'pink' and pg.evaluate("state.postits.today.items[0].id"), 'old data not kept'
+    # Rename: Enter saves, Esc cancels, empty keeps the old title; header still collapses
+    pg.click('.postit[data-id="week"] .postit-title'); pg.keyboard.type('FIRE <b>docs</b>'); pg.keyboard.press('Enter')
+    assert titles()[1] == 'FIRE <b>docs</b>' and not pg.query_selector('.postit-title b'), titles()
+    pg.click('.postit[data-id="today"] .postit-title'); pg.keyboard.type('nope'); pg.keyboard.press('Escape')
+    pg.click('.postit[data-id="today"] .postit-title'); pg.keyboard.press('Backspace'); pg.keyboard.press('Enter')
+    assert titles()[0] == 'Today' and not pg.evaluate('state.postits.today.collapsed'), titles()
+    # Add up to MAX_POSTITS; the new one opens its title for renaming; button gone at the max
+    pg.click('#postit-new'); pg.keyboard.type('PEA'); pg.keyboard.press('Enter')
+    assert titles() == ['Today', 'FIRE <b>docs</b>', 'PEA'], titles()
+    while pg.query_selector('#postit-new'): pg.click('#postit-new'); pg.keyboard.press('Escape')
+    mx = pg.evaluate('MAX_POSTITS'); assert len(titles()) == mx, titles()
+    # Delete (empty → no confirm) brings the button back; Today can't be deleted
+    assert not pg.query_selector('.postit[data-id="today"] .postit-delete-btn')
+    pg.click('.postit:last-of-type .postit-delete-btn')
+    assert len(titles()) == mx - 1 and pg.query_selector('#postit-new'), titles()
+    pg.evaluate('cloudSave()')
+    assert wait_until(pg, lambda: (worker.posted('doit-lcc') or {}).get('order') and len(worker.posted('doit-lcc')['order']) == mx - 1, 6), 'not synced'
+    p = worker.posted('doit-lcc')
+    assert p['postits'][p['order'][2]]['title'] == 'PEA' and 'later' not in p['postits'], p['order']
+    assert (p['hub']['tT'], p['hub']['tW'], p['hub']['week']) == ('Today', 'FIRE <b>docs</b>', ['W']), p['hub']
+    # Another device gets the same post-its from the cloud (bad order entries dropped)
+    worker.store['doit-lcc'] = json.dumps(dict(p, order=p['order'] + ['ghost', 7]))
+    ctx2 = new_context(b, worker); pg2, errs2 = open_page(ctx2, 'notes.html')
+    assert wait_until(pg2, lambda: pg2.evaluate("document.querySelectorAll('.postit').length") == mx - 1), 'cloud post-its not shown'
+    assert pg2.evaluate("document.querySelectorAll('.postit-title')[2].textContent") == 'PEA'
+    assert not errs and not errs2, (errs, errs2)
+    ctx.close(); ctx2.close()
+
+@test
 def docs_videos_and_links(b):
     worker = FakeWorker(); ctx = new_context(b, worker)
     seen = []

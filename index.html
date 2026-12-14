@@ -1000,18 +1000,22 @@ function doitFromData(data) {
   // Cloudflare returns postits.today as array, localStorage as object with .items
   const toArr = v => Array.isArray(v) ? v : (v?.items || []);
   const open = k => toArr(data.postits[k]).filter(i => i && !i.done).slice(0, 5).map(i => i.text);
-  return { today: open('today'), week: open('week') };
+  // Since Dec 2026: post-its in `order` with editable titles; the tile shows the first two
+  const order = Array.isArray(data.order) ? data.order : null;
+  const k2 = order ? order[1] : 'week';
+  const title = k => data.postits[k]?.title;
+  return { today: open('today'), week: k2 ? open(k2) : [], tT: title('today'), tW: order ? (k2 ? title(k2) : null) : undefined };
 }
-function doitFromHub(h) { return { today: h.today || [], week: h.week || [] }; }
+function doitFromHub(h) { return { today: h.today || [], week: h.week || [], tT: h.tT, tW: h.tW }; }
 function paintDoIt(v, savedAt) {
   const el = document.getElementById('stats-notes');
   if (!v) { el.innerHTML = noData('Open Do it! to start'); return; }
   const renderItems = items => items.length > 0
     ? items.map(t => `<div class="doit-item">◦ ${esc(t)}</div>`).join('')
     : `<div class="doit-item" style="opacity:0.4">All clear ✓</div>`;
-  el.innerHTML = `
-    <div class="doit-col"><div class="doit-col-title">Today</div>${renderItems(v.today)}</div>
-    <div class="doit-col"><div class="doit-col-title">This week</div>${renderItems(v.week)}</div>`;
+  // tW null = only one post-it; missing titles (older saves) = the old fixed labels
+  const col = (t, items) => `<div class="doit-col"><div class="doit-col-title">${esc(t)}</div>${renderItems(items)}</div>`;
+  el.innerHTML = col(v.tT || 'Today', v.today) + (v.tW === null ? '' : col(v.tW || 'This week', v.week));
   setFoot('footer-notes', savedAt);
 }
 
