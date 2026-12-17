@@ -1768,7 +1768,7 @@ def hub_renders_from_summaries_only(b):
     pg, errs = open_page(ctx, 'index.html')
     assert wait_until(pg, lambda: '850' in stats_text(pg, 'calc')), 'Hub did not render summaries'
     pg.wait_for_timeout(300)
-    assert worker.keys('GET') == set(), f'Hub fetched full payloads although summaries exist: {worker.keys("GET")}'
+    assert worker.keys('GET') - {'water'} == set(), f'Hub fetched full payloads although summaries exist: {worker.keys("GET")}'   # water = the Hub's own data
     t = {k: stats_text(pg, k) for k in ('notes', 'tracker', 'calc', 'planner', 'fire', 'workout', 'kals', 'lukas', 'bici')}
     assert '<b>bold</b> & co' in t['notes'] and not pg.query_selector('#stats-notes b'), 'Do it! text must be escaped'
     assert '43' in t['tracker'], t['tracker']
@@ -2023,7 +2023,7 @@ def hub_falls_back_per_widget(b):
     ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'index.html')
     assert wait_until(pg, lambda: '2.700 kcal' in stats_text(pg, 'kals')), stats_text(pg, 'kals')
-    assert worker.keys('GET') == {'kalstrack', 'weekplanner'}, worker.keys('GET')
+    assert worker.keys('GET') - {'water'} == {'kalstrack', 'weekplanner'}, worker.keys('GET')
     assert '3h' in stats_text(pg, 'planner')
     assert pg.evaluate("document.getElementById('footer-planner').textContent").startswith('Last logged'), 'planner footer must use the cloud save time'
     assert not errs, errs
@@ -2381,6 +2381,102 @@ def hub_prefers_newer_summary_of_this_device(b):
 
 
 # ───────────────────────── runner ─────────────────────────
+def water_today(offset=0):
+    """Water day key (04:00 Paris cut) for today + offset days, computed outside the page."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    return ((datetime.now(ZoneInfo('Europe/Paris')) - timedelta(hours=4)).date() + timedelta(days=offset)).isoformat()
+
+@test
+def hub_water_rules(b):
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'index.html'); pg.wait_for_timeout(400)
+    ev = pg.evaluate
+    # a day runs 04:00 → 04:00 Paris time (UTC+1 in winter, UTC+2 in summer)
+    assert ev("LifeWater.dayKey(Date.UTC(2026, 11, 17, 2, 59))") == '2026-12-16'
+    assert ev("LifeWater.dayKey(Date.UTC(2026, 11, 17, 3, 0))") == '2026-12-17'
+    assert ev("LifeWater.dayKey(Date.UTC(2026, 6, 10, 1, 59))") == '2026-07-09'
+    assert ev("LifeWater.dayKey(Date.UTC(2026, 6, 10, 2, 0))") == '2026-07-10'
+    today, y, d2, d10 = water_today(), water_today(-1), water_today(-2), water_today(-10)
+    assert ev("LifeWater.dayKey()") == today
+    tot = lambda k=today: ev("k => LifeWater.total(k)", k)
+    # header +250: taps in a row are one burst, Undo removes all of it
+    for _ in range(3): pg.click('#w-plus')
+    assert tot() == 750, tot()
+    assert '+750 ml' in ev("document.querySelector('.w-toast').textContent")
+    assert ev("document.getElementById('w-ptot').textContent") == '0,75'
+    pg.click('.w-toast button')
+    assert tot() == 0, 'Undo must remove the whole burst'
+    # sheet: +1 L, −250, and −250 never below 0
+    pg.click('#w-pill')
+    pg.click('.w-btns [data-ml="1000"]'); pg.click('.w-btns [data-ml="-250"]')
+    assert tot() == 750, tot()
+    for _ in range(5): pg.click('.w-btns [data-ml="-250"]')
+    assert tot() == 0, tot()
+    # day goal changes only that day; a new default keeps past days with water at their old goal
+    ev("k => LifeWater.add(2500, k)", y)
+    g0 = ev("LifeWater.state().goal")
+    pg.click('.w-step [data-g="-1"]')
+    assert ev("k => LifeWater.goalOf(k)", today) == g0 - 250 and ev("k => LifeWater.goalOf(k)", y) == g0
+    pg.click('.w-foot [data-dg="1"]')
+    assert ev("LifeWater.state().goal") == g0 + 250
+    assert ev("k => LifeWater.goalOf(k)", y) == g0, 'past day with water must keep its goal'
+    assert ev("k => LifeWater.goalOf(k)", d2) == g0 + 250, 'empty day follows the default'
+    assert ev("k => LifeWater.goalOf(k)", today) == g0 - 250, 'own day goal wins over the default'
+    # past day: tap its bar, the buttons work on that day
+    pg.click(f'.w-bar[data-k="{d2}"]'); pg.click('.w-btns [data-ml="500"]')
+    assert tot(d2) == 500 and tot() == 0, (tot(d2), tot())
+    assert ev("document.getElementById('w-day').textContent") != 'Today'
+    # averages: days before today with water only; goal reached over the 7 bars
+    ev("k => LifeWater.add(3000, k)", d10)
+    ev("k => LifeWater.setDayGoal(k, 2500)", y)
+    pg.click(f'.w-bar[data-k="{y}"]')
+    assert ev("LifeWater.avg(7)") == {'ml': 1500, 'days': 2}, ev("LifeWater.avg(7)")
+    assert ev("LifeWater.avg(30)") == {'ml': 2000, 'days': 3}, ev("LifeWater.avg(30)")
+    a7 = ev("document.getElementById('w-a7').textContent")
+    assert '1,5' in a7 and '2 d' in a7, a7
+    assert ev("document.getElementById('w-hit').textContent") == '1 / 7'
+    # synced: one counter per device and day
+    dev = ev("LifeWater.device()")
+    assert wait_until(pg, lambda: (worker.posted('water') or {}).get('days', {}).get(d10)), 'water not synced'
+    days = worker.posted('water')['days']
+    assert days[y]['c'][dev][0] == 2500 and days[y]['g'][0] == 2500 and days[d2]['c'][dev][0] == 500, days
+    pg.keyboard.press('Escape')
+    assert ev("document.querySelector('.w-ov').hidden")
+    assert not errs, errs
+    ctx.close()
+
+@test
+def hub_water_merges_devices(b):
+    today, y = water_today(), water_today(-1)
+    worker = FakeWorker()
+    worker.store['water'] = json.dumps({'v': 1, 'goal': 3000, 'gt': 0, 'days': {
+        today: {'c': {'other': [500, 2_000_000_000_000]}},
+        y: {'c': {'other': [1000, 10], 'mine01': [250, 5]}}}})
+    local = {'v': 1, 'goal': 3000, 'gt': 0, 'days': {
+        today: {'c': {'mine01': [250, 1_000_000_000_000]}},
+        y: {'c': {'other': [400, 5], 'mine01': [300, 20]}}}}             # older copy of the other device, newer own counter
+    ctx = new_context(b, worker)
+    ctx.add_init_script("localStorage.setItem('water_dev', 'mine01'); localStorage.setItem('water_v1', %s)" % json.dumps(json.dumps(local)))
+    pg, errs = open_page(ctx, 'index.html')
+    ev = pg.evaluate
+    assert wait_until(pg, lambda: ev("k => LifeWater.total(k)", today) == 750), ev("k => LifeWater.total(k)", today)
+    assert ev("k => LifeWater.total(k)", y) == 1300, 'per device and day the newer counter wins'
+    assert wait_until(pg, lambda: (worker.posted('water') or {}).get('days', {}).get(today, {}).get('c', {}).get('mine01')), 'merged copy not uploaded'
+    up = worker.posted('water')['days']
+    assert up[today]['c']['other'][0] == 500 and up[y]['c']['other'][0] == 1000 and up[y]['c']['mine01'][0] == 300, up
+    assert not errs, errs
+    ctx.close()
+    seed = worker.store['water']                                           # a fresh device only reads
+    worker = FakeWorker(); worker.store['water'] = seed
+    ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'index.html')
+    assert wait_until(pg, lambda: pg.evaluate("k => LifeWater.total(k)", today) == 750)
+    pg.wait_for_timeout(2500)
+    assert 'water' not in worker.keys('POST'), 'opening the Hub without taps must not write water'
+    assert not errs, errs
+    ctx.close()
+
 def main():
     only = sys.argv[1] if len(sys.argv) > 1 else ''
     chart_js()

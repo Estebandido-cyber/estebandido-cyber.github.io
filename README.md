@@ -12,6 +12,7 @@ and can be backed up manually to Google Drive.
 | Widget | File | Cloud key | Drive backup file | Main localStorage key |
 |---|---|---|---|---|
 | Hub | `index.html` | `hub-layout` (+ reads `GET /hub`) | — | `lifehub_theme`, `lifehub_layout`, `lifehub_order` |
+| Water (Hub header, `lib/water.js`) | `index.html` | `water` | — (Worker daily backups) | `water_v1`, `water_dev` |
 | FIRE Command Center (Do it!) | `notes.html` | `doit-lcc` | `doit_lcc_data.json` | `doit_lcc_v1` |
 | Xpenser Tracker | `XPENSE_TRACKER.html` | `xpenser` | `xpenser_data.json` | `depenses_data_v1` (+ `_settings_v1`, `_cashflow_v1`, `_notes_v1`) |
 | Workout Insights | `workout_dashboard.html` | `workout` | `workout_insights_data.json` | `workout_insights_v3` |
@@ -33,6 +34,7 @@ and can be backed up manually to Google Drive.
 | `sync-auth.js` | Sync key, entered once per browser, stored in localStorage (`lifehub_sync_secret`). Clears itself on HTTP 401. | `getSyncSecret()`, `resetSyncSecret()` |
 | `pwa.js` | Registers the offline service worker `sw.js`. Per-device switch: `?nosw` turns offline mode off (and clears caches), `?sw` turns it back on. | — |
 | `sync.js` | Cloudflare Worker client. Uploads are kept as `lifesync_pending_<key>` from the moment they are staged/sent until the Worker confirms them and pushed first on the next `get()` or when the browser goes back online, so offline edits are never overwritten by older cloud data. Saves whose content is unchanged since the last sync (ignoring `savedAt`/`exportedAt`/`updatedAt`) are skipped (`lifesync_synced_<key>` fingerprint), so opening a widget never uploads a stale copy. A banner warns when a widget's data passes 70% of the 5 MB limit, or if a save is refused as too large. | `LifeSync.cloud(key).get()` / `.put(obj)` (throw on error) / `.stage(obj)` (at edit time: keep as pending + local Hub summary), `LifeSync.onLeave(fn)` (pagehide / tab hidden), `LifeSync.localHub(key)`, `LifeSync.tryGet(key)` (null on error), `LifeSync.request(path, init)`, `LifeSync.debounce(fn, ms)`, `LifeSync.time()` |
+| `water.js` | Hub-only: water pill in the header + sheet (see CLAUDE.md). Loaded by `index.html` only. | `LifeWater` (tests/console) |
 | `drive.js` | Google Drive manual backup (Google Identity Services). | `LifeDrive.create({ filename, status, busy, payload, apply, types }).save() / .load()` |
 
 Load order in `<head>`: `pwa.js` → `sync-auth.js` → `sync.js` → `drive.js` (only if the widget has Drive buttons).
