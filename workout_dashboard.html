@@ -833,16 +833,16 @@ function parseWorkoutText(text, date, loc, pastedHtml='') {
 
       // Hang / hold (time), bars or rings: "30s Hang", "20s Hang/Hold x2", "1m30s HOLD RG",
       // "30 HOLD RG" (bare number = seconds, only when nothing but hang/hold words follow).
-      // Counted as `hang`; with RG also as rings hold. Dip/hollow/plank holds are not hangs.
+      // Counted as `hang`; with RG also as rings hold. Dip, hollow, plank, sit, tuck and squat holds are not hangs.
       if (/\b(?:hang|hold)\b/i.test(cleanPart) && !/\b(?:knee|toes)\b/i.test(cleanPart)) {
-        const hm = cleanPart.match(/^(?:(\d+)\s*m(?:in)?\s*)?(?:(\d+)\s*s(?:ec)?)?\s*(?=\D)/i);
+        const hm = cleanPart.match(/^(?:(\d+)\s*m(?:in)?(?![a-z])\s*)?(?:(\d+)\s*s(?:ec)?(?![a-z]))?\s*(?=\D)/i);
         const bare = cleanPart.match(/^(\d+)\s+((?:hang|hold|rg|dead|aka|[\/()]|\s)+)$/i);
         const secs = hm && (hm[1] || hm[2]) ? (parseInt(hm[1] || 0) * 60 + parseInt(hm[2] || 0))
                    : bare ? parseInt(bare[1]) : 0;
         if (secs) {
           const t = secs * totalMult;
           if (/\brg\b/i.test(cleanPart)) result.rg_hold = (result.rg_hold || 0) + t;
-          if (!/dip|hollow|plank|l-?sit/i.test(cleanPart)) result.hang = (result.hang || 0) + t;
+          if (!/dip|holl|plank|planch|l-?sit|\bsit\b|tuck|manc|\bsq|squat|chaise/i.test(cleanPart)) result.hang = (result.hang || 0) + t;
           return;
         }
       }
@@ -852,9 +852,8 @@ function parseWorkoutText(text, date, loc, pastedHtml='') {
       if (!numMatch) return;
       const reps = parseInt(numMatch[1]);
       const exName = numMatch[2].trim().toLowerCase();
-      const hasEach = /\beach\b/i.test(exName);
-      const eachMult = hasEach ? 2 : 1;
-      const total = reps * totalMult * eachMult;
+      // "each" (per side/arm) is counted as written, never doubled — same as the calendar totals line
+      const total = reps * totalMult;
 
       // Classify exercise
       const key = classifyExercise(exName);
@@ -1023,17 +1022,71 @@ function parseWorkoutText(text, date, loc, pastedHtml='') {
 // 90 → "1m30s", 30 → "30s"
 function fmtSecs(t) { const m = Math.floor(t / 60), r = t % 60; return m ? m + 'm' + (r ? r + 's' : '') : r + 's'; }
 
-// One-time fill for sessions logged before these exercises were parsed (values from the
-// "1. WK" calendar notes). Only touches a session that has none of the new fields.
+// One-time fill for sessions logged before these exercises were parsed: the current parser
+// run over the "1. WK" calendar notes (Dec 2026). Only touches a session that has none of
+// the new fields, so it runs once per session. `i` = which session of that date (0 = first),
+// for days with two workouts.
 const EXTRAS_BACKFILL = {
-  '2026-12-16': {dsm: 60, gb: 40, calf: 50, hang: 30},
-  '2026-12-18': {dsm: 60, gb: 50, calf: 50, hang: 30},
+  '2018-10-20':{calf:20}, '2018-10-31':{calf:40}, '2019-02-05':{calf:90}, '2019-02-06':{calf:150,i:1},
+  '2019-02-07':{calf:90}, '2019-02-10':{calf:150,i:1}, '2019-02-13':{calf:150}, '2019-02-15':{calf:200,i:1},
+  '2019-02-20':{calf:150}, '2019-02-26':{calf:120}, '2019-03-08':{calf:200}, '2019-03-10':{calf:90},
+  '2019-03-15':{calf:150}, '2019-04-10':{calf:200,i:1}, '2019-04-12':{calf:50,i:1}, '2019-04-17':{calf:200,i:1},
+  '2019-04-19':{calf:200,i:1}, '2019-04-26':{calf:200,i:1}, '2019-05-22':{calf:200,i:1}, '2019-05-24':{calf:200,i:1},
+  '2019-05-29':{calf:200,i:1}, '2019-05-31':{calf:200,i:1}, '2019-06-12':{calf:150,i:1}, '2019-09-18':{hang:10},
+  '2019-09-23':{calf:10}, '2020-04-10':{dsm:32}, '2020-04-12':{dsm:48}, '2020-04-22':{hang:60}, '2020-05-04':{dsm:8},
+  '2020-05-08':{dsm:20}, '2020-05-10':{dsm:20}, '2020-05-11':{dsm:20}, '2020-05-15':{dsm:40}, '2020-05-17':{dsm:40},
+  '2020-05-22':{dsm:10}, '2020-05-25':{dsm:25,hang:60}, '2020-06-07':{dsm:12}, '2020-06-08':{dsm:12},
+  '2020-06-19':{dsm:18}, '2020-12-04':{calf:20}, '2021-03-22':{dsm:20}, '2021-03-24':{dsm:22}, '2021-05-31':{dsm:20},
+  '2021-07-09':{dsm:20}, '2021-07-15':{dsm:15}, '2021-07-16':{calf:80}, '2021-07-19':{calf:70},
+  '2021-07-21':{calf:60}, '2021-07-23':{calf:80,dsm:20}, '2021-08-04':{calf:20}, '2021-08-11':{calf:40},
+  '2021-08-13':{dsm:12}, '2021-08-20':{dsm:40}, '2021-10-22':{dsm:20}, '2021-10-25':{dsm:20}, '2021-11-24':{dsm:20},
+  '2021-12-13':{calf:40}, '2021-12-20':{calf:100}, '2022-01-26':{calf:100}, '2022-01-28':{calf:50},
+  '2022-01-31':{calf:100}, '2022-02-11':{calf:70}, '2022-02-16':{calf:70}, '2022-03-28':{calf:60},
+  '2022-03-30':{dsm:24}, '2022-04-13':{dsm:20}, '2022-04-20':{calf:60}, '2022-04-29':{calf:40},
+  '2022-05-12':{calf:50}, '2022-06-15':{dsm:25}, '2022-06-17':{dsm:20}, '2022-08-31':{dsm:16}, '2022-09-02':{dsm:20},
+  '2022-09-05':{dsm:20}, '2022-09-07':{dsm:20}, '2022-09-09':{dsm:20}, '2022-09-12':{dsm:20}, '2022-09-16':{dsm:20},
+  '2022-09-19':{dsm:20}, '2022-09-21':{dsm:20}, '2022-09-23':{dsm:20}, '2022-09-26':{dsm:20}, '2022-09-30':{dsm:20},
+  '2022-10-03':{dsm:20}, '2022-10-05':{dsm:20}, '2022-10-07':{dsm:10}, '2022-10-10':{dsm:20}, '2022-10-14':{dsm:10},
+  '2022-10-18':{dsm:10}, '2022-10-22':{dsm:20}, '2022-10-26':{dsm:20}, '2022-10-28':{dsm:20}, '2022-12-09':{calf:40},
+  '2022-12-20':{calf:40}, '2022-12-21':{calf:40}, '2022-12-27':{calf:40}, '2022-12-29':{calf:40},
+  '2023-01-02':{calf:40}, '2023-03-03':{dsm:20}, '2023-03-06':{dsm:20}, '2023-03-13':{dsm:20}, '2023-03-16':{dsm:20},
+  '2023-03-20':{dsm:20}, '2023-03-24':{dsm:20}, '2023-03-27':{hang:15}, '2023-03-30':{dsm:20}, '2023-04-01':{dsm:20},
+  '2023-04-07':{dsm:20}, '2023-04-13':{dsm:20}, '2023-04-17':{dsm:20}, '2023-04-21':{dsm:20}, '2023-04-25':{dsm:20},
+  '2023-04-27':{dsm:20}, '2023-05-02':{dsm:20}, '2023-05-04':{dsm:20}, '2023-05-05':{dsm:20}, '2023-05-09':{dsm:20},
+  '2023-05-11':{dsm:20}, '2023-05-15':{dsm:20}, '2023-05-17':{dsm:20}, '2023-05-19':{dsm:20}, '2023-05-26':{dsm:20},
+  '2023-05-30':{dsm:20}, '2023-06-01':{dsm:20}, '2023-06-03':{dsm:20}, '2023-06-08':{dsm:20}, '2023-06-09':{dsm:20},
+  '2023-06-12':{dsm:20}, '2023-06-19':{dsm:10}, '2023-06-28':{hang:120}, '2023-07-03':{dsm:20}, '2023-07-11':{dsm:20},
+  '2023-10-09':{dsm:12}, '2024-05-15':{dsm:28}, '2025-04-08':{hang:40}, '2025-05-12':{calf:100},
+  '2025-06-18':{calf:48}, '2025-06-20':{calf:36}, '2025-06-23':{calf:48}, '2025-06-25':{calf:36},
+  '2025-06-27':{calf:48}, '2025-06-30':{calf:72}, '2025-07-02':{calf:72}, '2025-07-04':{calf:90},
+  '2025-07-07':{calf:60}, '2025-07-09':{calf:60}, '2025-07-11':{calf:240}, '2025-07-15':{calf:120},
+  '2025-07-18':{calf:80}, '2025-07-21':{calf:80}, '2025-07-23':{calf:200}, '2025-07-25':{calf:320},
+  '2025-07-28':{calf:80}, '2025-07-30':{calf:80}, '2025-08-01':{calf:80}, '2025-08-04':{calf:160},
+  '2025-08-06':{calf:80}, '2025-08-12':{calf:80}, '2025-08-14':{calf:240}, '2025-08-18':{calf:320},
+  '2025-08-20':{calf:80}, '2025-08-22':{calf:140}, '2025-08-25':{calf:80}, '2025-08-27':{calf:40},
+  '2025-08-29':{calf:240}, '2026-03-16':{hang:30}, '2026-03-18':{hang:30}, '2026-03-20':{hang:30},
+  '2026-03-23':{hang:30}, '2026-08-05':{calf:80}, '2026-08-07':{hang:80}, '2026-08-10':{hang:75},
+  '2026-08-14':{calf:45}, '2026-08-17':{calf:45,hang:50}, '2026-08-25':{calf:60}, '2026-08-27':{calf:45},
+  '2026-10-26':{hang:60}, '2026-10-28':{hang:100}, '2026-10-30':{hang:100}, '2026-11-02':{hang:100},
+  '2026-11-04':{hang:60}, '2026-11-06':{hang:75}, '2026-11-09':{hang:50}, '2026-11-11':{hang:100},
+  '2026-11-18':{hang:100}, '2026-11-20':{hang:100}, '2026-11-23':{hang:100}, '2026-11-25':{hang:120},
+  '2026-11-27':{hang:120}, '2026-11-30':{dsm:25,hang:120}, '2026-12-02':{hang:30}, '2026-12-07':{dsm:20},
+  '2026-12-09':{dsm:40,hang:40}, '2026-12-11':{dsm:60,hang:40}, '2026-12-14':{hang:30},
+  '2026-12-16':{calf:50,dsm:60,gb:40,hang:30}, '2026-12-18':{calf:50,dsm:60,gb:50,hang:30}
 };
+// Sessions parsed while "each" was doubled: [stored value, value with "each" counted once].
+// Changed only when the stored value is still the doubled one.
+const EACH_FIX = { '2026-12-16': {sq: [98, 74]}, '2026-12-18': {sq: [98, 74]} };
 function backfillExtras() {
   let changed = false;
+  const nth = {};
   sessions.forEach(s => {
-    const add = s && EXTRAS_BACKFILL[s.d];
-    if (!add || ['dsm','gb','calf','hang'].some(k => k in s)) return;
+    if (!s || !s.d) return;
+    const pos = nth[s.d] = (nth[s.d] ?? -1) + 1;
+    const fix = EACH_FIX[s.d];
+    if (fix) Object.entries(fix).forEach(([k, [from, to]]) => { if (s[k] === from) { s[k] = to; changed = true; } });
+    const {i = 0, ...add} = EXTRAS_BACKFILL[s.d] || {};
+    if (!Object.keys(add).length || i !== pos || ['dsm','gb','calf','hang'].some(k => k in s)) return;
     Object.assign(s, add); changed = true;
   });
   if (changed) rebuildMonthly();
@@ -1533,7 +1586,7 @@ function rebuildCharts() {
     charts[id]=new Chart(ctx,{type:'doughnut',data:{labels:Object.keys(filtered),datasets:[{data:Object.values(filtered),backgroundColor:colors,borderWidth:0,hoverOffset:4}]},options:{responsive:true,maintainAspectRatio:false,cutout:'55%',plugins:{legend:{display:true,position:'right',labels:{color:'#6b6b78',font:{size:10},boxWidth:10}}}}});
   }
   mkPie('puPieChart',{
-    'Plain PU':monthly.reduce((a,m)=>a+(m.pu||0),0),
+    'Plain PU':monthly.reduce((a,m)=>a+(m.pu_plain||0),0),
     'Feet-Up':monthly.reduce((a,m)=>a+(m.pu_fu||0),0),
     'Diamond':monthly.reduce((a,m)=>a+(m.pu_diam||0),0),
     'Wide':monthly.reduce((a,m)=>a+(m.pu_wide||0),0),
@@ -1544,7 +1597,7 @@ function rebuildCharts() {
   },['#c8f135','#35d4f1','#f1a535','#f13575','#a035f1','#35f1a5','#f1f135','#f135d4']);
 
   mkPie('domPieChart',{
-    'Regular':monthly.reduce((a,m)=>a+(m.dom||0),0),
+    'Regular':monthly.reduce((a,m)=>a+(m.dom_plain||0),0),
     'Neutral':monthly.reduce((a,m)=>a+(m.dom_neutr||0),0),
     'Close':monthly.reduce((a,m)=>a+(m.dom_close||0),0),
     'Wide':monthly.reduce((a,m)=>a+(m.dom_wide||0),0),

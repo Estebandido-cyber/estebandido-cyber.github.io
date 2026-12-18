@@ -641,28 +641,36 @@ def workout_new_exercises(b):
            "* 5 Sq + Crawl Down + 6 SpiderM PU + Crawl Up x5", "* 15 Bic x4", "* 12 Dip x5", "* 20 PU BLOCS",
            "* 30s Hang", "* 2m Stretch", "FITBIT: Av HR: 91, Max HR: 125, 634 kal"]
     r = parse(day); x = r['session']
-    got = (x['pu'], x['dom'], x.get('dsm'), x.get('gb'), x.get('calf'), x.get('hang'))
-    assert got == (178, 110, 60, 40, 50, 30), f'16 Dec parse wrong: {got}'
+    got = (x['pu'], x['dom'], x['sq'], x.get('dsm'), x.get('gb'), x.get('calf'), x.get('hang'))
+    assert got == (178, 110, 74, 60, 40, 50, 30), f'16 Dec parse wrong ("each" counted once): {got}'
     assert r['unrecognized'] == [], r['unrecognized']
     hang = lambda line: (lambda q: (q.get('hang'), q.get('rhold')))(parse(["* " + line])['session'])
     cases = {"20s Hang/Hold x2": (40, None), "30s Hang (aka hold)": (30, None), "1m30s HOLD RG": (90, 90),
-             "30 Hang": (30, None), "30 HOLD RG": (30, 30), "30s Dip Hold RG": (None, 30), "10 Hang Knee Up": (None, None)}
+             "30 Hang": (30, None), "30 HOLD RG": (30, 30), "30s Dip Hold RG": (None, 30), "10 Hang Knee Up": (None, None),
+             "10 Scalp Pull, hang, stretch": (None, None), "30s Sq Hold Down": (None, None), "1m Sit hold": (None, None)}
     for line, want in cases.items():
         assert hang(line) == want, f'{line}: {hang(line)} != {want}'
     # monthly totals and the one-time backfill (only sessions without any of the new fields)
     pg.evaluate("""s => { const base = {...s}; ['dsm','gb','calf','hang'].forEach(k => delete base[k]);
-        sessions = [{...base, d: '2026-12-16'}, {...base, d: '2026-12-18', gb: 7}]; backfillExtras(); }""", x)
-    got = pg.evaluate("sessions.map(s => [s.gb, s.calf, s.dsm, s.hang])")
-    assert got == [[40, 50, 60, 30], [7, None, None, None]], f'backfill wrong: {got}'
+        sessions = [{...base, d: '2026-12-16', sq: 98}, {...base, d: '2026-12-18', gb: 7, sq: 80}]; backfillExtras(); }""", x)
+    got = pg.evaluate("sessions.map(s => [s.gb, s.calf, s.dsm, s.hang, s.sq])")
+    assert got == [[40, 50, 60, 30, 74], [7, None, None, None, 80]], f'backfill wrong: {got}'
     m = pg.evaluate("monthly[monthly.length - 1]")
-    assert (m['gb'], m['calf'], m['pu_spider'], m['hang']) == (47, 50, 60, 30), m
+    assert (m['gb'], m['calf'], m['pu_spider'], m['hang'], m['sq']) == (47, 50, 60, 30, 154), m
     assert m['pu_plain'] == 2 * 178 - 60, 'spider PU must not also count as regular'
     assert pg.evaluate("backfillExtras()") is False, 'backfill must run once'
+    got = pg.evaluate("""() => { const keep = sessions; sessions = ['2019-02-13','2019-02-13','2019-02-15','2019-02-15'].map(d => ({d, pu: 0}));
+        backfillExtras(); const r = sessions.map(s => s.calf || 0); sessions = keep; rebuildMonthly(); return r; }""")
+    assert got == [150, 0, 0, 200], f'two workouts on one day: backfill must go to the right session: {got}'
     pg.evaluate("rebuildAll(); showTab('exercises')")
     assert pg.locator('#ringsTabs .tab-btn').count() == 4 and pg.locator('#ringsHoldChart').count() == 0
     pg.click('#ringsTabs .tab-btn[data-key="rg_hold"]'); pg.click('#otherTabs .tab-btn[data-key="hang"]')
     assert pg.evaluate("charts.otherChart.data.datasets[0].data.at(-1)") == 0.5
     assert 'Spider-Man' in pg.evaluate("charts.puPieChart.data.labels")
+    pie = pg.evaluate("(c => Object.fromEntries(c.data.labels.map((l, i) => [l, c.data.datasets[0].data[i]])))(charts.puPieChart)")
+    assert pie['Plain PU'] == 2 * 178 - 60 and pie['Spider-Man'] == 60, f'push-up mix must not count variants twice: {pie}'
+    dpie = pg.evaluate("(c => Object.fromEntries(c.data.labels.map((l, i) => [l, c.data.datasets[0].data[i]])))(charts.domPieChart)")
+    assert sum(dpie.values()) == 2 * 110, f'pull-up mix slices must add up to the pull-ups: {dpie}'
     assert not errs, errs
     ctx.close()
 
