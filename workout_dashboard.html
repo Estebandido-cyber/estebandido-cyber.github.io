@@ -578,8 +578,11 @@ async function decompress(b64) {
 // ══════════════════════════════════════════════════════════════
 // STORAGE
 // ══════════════════════════════════════════════════════════════
-function saveToLS() {
+function writeLS() {
   try { localStorage.setItem(LS_KEY, JSON.stringify({savedAt: new Date().toISOString(), sessions, monthly, ts: Date.now()})); } catch(e){}
+}
+function saveToLS() {
+  writeLS();
   cloudSave();
 }
 function loadFromLS() {
@@ -676,8 +679,10 @@ async function cloudLoad() {
     if (data && data.sessions && data.monthly) {
       sessions = data.sessions;
       monthly = data.monthly;
+      // Keep the cloud copy locally as is: opening must never upload. The backfill is applied
+      // in memory and saved with the next real edit.
+      writeLS();
       backfillExtras();
-      saveToLS();
       rebuildAll();
     }
     setCfStatus(true, `Synced at ${fmtTime(new Date())}`);
@@ -2038,12 +2043,13 @@ async function init() {
   // Try localStorage first
   const lsTs = loadFromLS();
   if (lsTs) {
-    if (backfillExtras()) saveToLS();
+    backfillExtras();   // in memory only (see cloudLoad)
     rebuildAll();
   } else {
     // Fall back to embedded data
     try {
       [sessions, monthly] = await Promise.all([decompress(EMBEDDED_SESSIONS), decompress(EMBEDDED_MONTHLY)]);
+      backfillExtras();
       rebuildAll();
       saveToLS();
     } catch(e) { console.error(e); setStatus('Failed to load data','warn'); }
