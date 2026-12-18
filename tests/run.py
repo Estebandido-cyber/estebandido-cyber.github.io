@@ -630,6 +630,43 @@ def workout_rings_rules(b):
     ctx.close()
 
 @test
+def workout_new_exercises(b):
+    ctx = new_context(b, FakeWorker())
+    pg, errs = open_page(ctx, 'workout_dashboard.html'); pg.wait_for_timeout(500)
+    parse = lambda lines: pg.evaluate("t => parseWorkoutText(t, '2026-12-16', 'Home')", "\n".join(lines))
+    # a real session (calendar notes, 16 Dec 2026): totals line says 178 PU, 110 Dom, 50 Calf Raise, 40 Glute Bridge, 30s Hang
+    day = ["5h21 (7h03 Very good sl no pipi, Burger - wedges, ZERO pola)", "* 15m Warm up", "* 16 Knee Panth PU BLOCS",
+           "* 18 Row Red", "* 12 Bulg Sq each", "* X2", "* 18 PU BLOCS x2", "* 25 Calf Raise x2", "* 15 Panth PU x2",
+           "* 20 Glute Bridge x2", "* 5 Sq + Crawl Down + 6 SpiderM PU + Crawl Up x5", "* 10 Neutr Dom x5",
+           "* 5 Sq + Crawl Down + 6 SpiderM PU + Crawl Up x5", "* 15 Bic x4", "* 12 Dip x5", "* 20 PU BLOCS",
+           "* 30s Hang", "* 2m Stretch", "FITBIT: Av HR: 91, Max HR: 125, 634 kal"]
+    r = parse(day); x = r['session']
+    got = (x['pu'], x['dom'], x.get('dsm'), x.get('gb'), x.get('calf'), x.get('hang'))
+    assert got == (178, 110, 60, 40, 50, 30), f'16 Dec parse wrong: {got}'
+    assert r['unrecognized'] == [], r['unrecognized']
+    hang = lambda line: (lambda q: (q.get('hang'), q.get('rhold')))(parse(["* " + line])['session'])
+    cases = {"20s Hang/Hold x2": (40, None), "30s Hang (aka hold)": (30, None), "1m30s HOLD RG": (90, 90),
+             "30 Hang": (30, None), "30 HOLD RG": (30, 30), "30s Dip Hold RG": (None, 30), "10 Hang Knee Up": (None, None)}
+    for line, want in cases.items():
+        assert hang(line) == want, f'{line}: {hang(line)} != {want}'
+    # monthly totals and the one-time backfill (only sessions without any of the new fields)
+    pg.evaluate("""s => { const base = {...s}; ['dsm','gb','calf','hang'].forEach(k => delete base[k]);
+        sessions = [{...base, d: '2026-12-16'}, {...base, d: '2026-12-18', gb: 7}]; backfillExtras(); }""", x)
+    got = pg.evaluate("sessions.map(s => [s.gb, s.calf, s.dsm, s.hang])")
+    assert got == [[40, 50, 60, 30], [7, None, None, None]], f'backfill wrong: {got}'
+    m = pg.evaluate("monthly[monthly.length - 1]")
+    assert (m['gb'], m['calf'], m['pu_spider'], m['hang']) == (47, 50, 60, 30), m
+    assert m['pu_plain'] == 2 * 178 - 60, 'spider PU must not also count as regular'
+    assert pg.evaluate("backfillExtras()") is False, 'backfill must run once'
+    pg.evaluate("rebuildAll(); showTab('exercises')")
+    assert pg.locator('#ringsTabs .tab-btn').count() == 4 and pg.locator('#ringsHoldChart').count() == 0
+    pg.click('#ringsTabs .tab-btn[data-key="rg_hold"]'); pg.click('#otherTabs .tab-btn[data-key="hang"]')
+    assert pg.evaluate("charts.otherChart.data.datasets[0].data.at(-1)") == 0.5
+    assert 'Spider-Man' in pg.evaluate("charts.puPieChart.data.labels")
+    assert not errs, errs
+    ctx.close()
+
+@test
 def workout_edit_last(b):
     ctx = new_context(b, FakeWorker())
     pg, errs = open_page(ctx, 'workout_dashboard.html'); pg.wait_for_timeout(500)
