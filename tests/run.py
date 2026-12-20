@@ -2199,6 +2199,18 @@ def lukas_chart_returns_net_of_flows_and_history(b):
     assert D['port'][0] is None and near(D['port'][1], 10) and D['port'][2] is None, D['port']
     assert near(D['port'][3], (1.1 * (1 + 100 / 11000) - 1) * 100), D['port']
     assert near(D['own'][3], 100 / 11000 * 100) and D['dd'][:3] == [0, 0, 0] and D['dd'][3] is None, D
+    # Periods: start date, both lines at 0 % at the period start, drawdown still from the full-history maximum
+    starts = {r: ev(f"rangeStart('{r}', '2026-05-31')") for r in ('1M', '3M', '1A', 'MAX')}
+    assert starts == {'1M': '2026-04-30', '3M': '2026-02-28', '1A': '2025-05-31', 'MAX': ''}, starts
+    W = ev("() => athChartData({d: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'], c: [10, 12, 9, 11, 12]},"
+           " [['2026-12-02', 0, 0, {A: [1, 100]}, 1], ['2026-12-04', 0, 0, {A: [1, 100]}, 2], ['2026-12-05', 0, 0, {A: [1, 110]}, 3]], '2026-12-03')")
+    assert W['labels'] == ['2026-12-03', '2026-12-04', '2026-12-05'] and W['wpea'][0] == 0 and near(W['wpea'][2], (12 / 9 - 1) * 100), W
+    assert near(W['dd'][0], -25), W['dd']                                        # 9 vs the 12 before the period
+    assert W['port'][0] is None and near(W['port'][1], (11 / 9 - 1) * 100) and near(W['own'][2], 10), W   # chain restarts in the period
+    assert ev("ATH_RANGE") == '1M', 'default period is 1 month'
+    pg.click('#athRange button[data-r="1A"]')
+    assert ev("[ATH_RANGE, localStorage.getItem('lukas_ath_range'), document.querySelector('#athRange .on').dataset.r]") == ['1A', '1A', '1A']
+    ev("setAthRange('MAX')")
     # History from the Worker draws the charts; a priced render records today's snapshot, which syncs
     assert wait_until(pg, lambda: ev("window._cAthMain && window._cAthMain.data.labels.length") == 3), ev("WPEA_HIST")
     assert ev("window._cAthDD.options.scales.y.min") <= -20

@@ -227,6 +227,10 @@
   .ath-charts { margin-top: 16px; }
   .ath-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
   .ath-chart-head .ath-info-tag { margin: 0; }
+  .ath-range { display: flex; gap: 4px; }
+  .ath-range button { background: transparent; border: 1px solid var(--border); color: var(--muted); font-family: 'DM Mono', monospace; font-size: 11px; padding: 4px 10px; border-radius: 5px; cursor: pointer; }
+  .ath-range button.on { border-color: #38bdf8; color: #38bdf8; }
+  .ath-chart-legend { margin-bottom: 4px; }
   .ath-chart-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
   .ath-chart-legend i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 5px; }
   .ath-chart-box { position: relative; height: 200px; }
@@ -406,7 +410,9 @@
     <div class="ath-info-tag">Solo información · no cambian la zona ni la acción</div>
     <div class="ath-info" id="athInfo"></div>
     <div class="ath-charts">
-      <div class="ath-chart-head"><div class="ath-info-tag">Evolución · WPEA vs portafolio (sin aportaciones)</div><div class="ath-chart-legend" id="athLegend"></div></div>
+      <div class="ath-chart-head"><div class="ath-info-tag">Evolución · WPEA vs portafolio (sin aportaciones)</div>
+        <div class="ath-range" id="athRange"><button data-r="1M" onclick="setAthRange('1M')">1M</button><button data-r="3M" onclick="setAthRange('3M')">3M</button><button data-r="1A" onclick="setAthRange('1A')">1A</button><button data-r="MAX" onclick="setAthRange('MAX')">Máx</button></div></div>
+      <div class="ath-chart-legend" id="athLegend"></div>
       <div class="ath-chart-box"><canvas id="chartAthMain"></canvas></div>
       <div class="ath-chart-head"><div class="ath-info-tag">Caída de WPEA desde su máximo · zonas</div></div>
       <div class="ath-dd-box"><canvas id="chartAthDD"></canvas></div>
@@ -1439,12 +1445,33 @@ function pfReturns(hist) {
 // Drawdown from the running maximum of the closes (fraction ≤ 0)
 function drawdownSeries(c) { let m = -Infinity; return c.map(v => { m = Math.max(m, v); return v / m - 1; }); }
 // Everything the two aligned charts need, in % (labels = WPEA dates + any later snapshot dates)
-function athChartData(hist, pf) {
-  const hd = hist && hist.d ? hist.d : [], hc = hist && hist.c ? hist.c : [];
-  const ret = pfReturns(pf), lastH = hd.length ? hd[hd.length - 1] : '';
+// Period buttons: from = first date shown ('' = whole history). Both lines start at 0 % at the start of the period
+// (the portfolio on the WPEA line at its first point in the period); the drawdown keeps the full-history maximum.
+const ATH_RANGES = { '1M': 1, '3M': 3, '1A': 12, 'MAX': 0 };
+let ATH_RANGE = (() => { const r = localStorage.getItem('lukas_ath_range'); return r in ATH_RANGES ? r : '1M'; })();
+function rangeStart(range, todayIso) {
+  const m = ATH_RANGES[range];
+  if (!m) return '';
+  const [y, mo, d] = todayIso.split('-').map(Number);
+  const t = new Date(Date.UTC(y, mo - 1 - m, 1));
+  t.setUTCDate(Math.min(d, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate()));   // 31 May − 3M = 28/29 Feb
+  return isoDay(t);
+}
+function setAthRange(r) {
+  if (!(r in ATH_RANGES)) return;
+  ATH_RANGE = r;
+  try { localStorage.setItem('lukas_ath_range', r); } catch {}
+  renderAthCharts();
+}
+function athChartData(hist, pf, from = '') {
+  const HD = hist && hist.d ? hist.d : [], HC = hist && hist.c ? hist.c : [];
+  const ddAll = drawdownSeries(HC);
+  const keep = HD.map((d, i) => i).filter(i => !from || HD[i] >= from);
+  const hd = keep.map(i => HD[i]), hc = keep.map(i => HC[i]);
+  const ret = pfReturns(from ? pf.filter(e => e[0] >= from) : pf), lastH = hd.length ? hd[hd.length - 1] : '';
   const labels = [...new Set([...hd, ...ret.map(r => r.d).filter(d => !hd.length || d >= hd[0])])].sort();
   const close = new Map(hd.map((d, i) => [d, hc[i]]));
-  const dd = new Map(drawdownSeries(hc).map((v, i) => [hd[i], v]));
+  const dd = new Map(keep.map(i => [HD[i], ddAll[i]]));
   const c0 = hc[0];
   const wpeaAt = d => { let v = null; for (let i = hd.length - 1; i >= 0; i--) if (hd[i] <= d) { v = hc[i] / c0 - 1; break; } return v; };
   const base = ret.length && hd.length ? (wpeaAt(ret[0].d) || 0) : 0;   // the portfolio line starts on the WPEA line
@@ -1457,6 +1484,7 @@ function athChartData(hist, pf) {
     own: labels.map(d => (own.has(d) ? own.get(d) : null)),
     dd: labels.map(d => (dd.has(d) ? dd.get(d) * 100 : null)),
     since: ret.length ? ret[0].d : null, ownNow: ret.length ? ret[ret.length - 1].cum * 100 : null, lastH,
+    start: hd.length ? hd[0] : null, wpeaNow: hc.length ? (hc[hc.length - 1] / c0 - 1) * 100 : null,
   };
 }
 async function fetchHistory() {
@@ -1484,18 +1512,22 @@ const zoneBandsPlugin = {
     });
   },
 };
-const fmtPctAxis = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(0) + ' %';
+const fmtPctAxis = v => (v > 0 ? '+' : v < 0 ? '−' : '') + (Number.isInteger(v) ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1).replace('.', ',')) + ' %';
 const fmtPct1 = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ',') + ' %';
+const dayLbl = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const monthLbl = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('es-ES', { month: 'short', year: '2-digit', timeZone: 'UTC' });
-function athAxis(labels, showTicks) {
+function athAxis(labels, showTicks, short) {
   // ticks always laid out (empty text on the top chart) so both charts get the same plot area
   return { ticks: { color: '#9ca3af', font: { family: 'DM Mono', size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: window.innerWidth < 600 ? 4 : 7, align: 'inner',
-                    callback: (v, i) => (showTicks ? monthLbl(labels[i]) : '') }, grid: { color: '#22272f' } };
+                    callback: (v, i) => (showTicks ? (short ? dayLbl(labels[i]) : monthLbl(labels[i])) : '') }, grid: { color: '#22272f' } };
 }
 const fixedYWidth = sc => { sc.width = 48; };   // same y-axis width on both charts so the dates line up
 function renderAthCharts() {
   if (typeof Chart === 'undefined' || !document.getElementById('chartAthMain')) return;
-  const D = athChartData(WPEA_HIST, PF_HIST);
+  const from = rangeStart(ATH_RANGE, parisToday()), short = ATH_RANGE === '1M' || ATH_RANGE === '3M';
+  const D = athChartData(WPEA_HIST, PF_HIST, from);
+  const PFW = from ? PF_HIST.filter(e => e[0] >= from) : PF_HIST;
+  document.querySelectorAll('#athRange button').forEach(b => b.classList.toggle('on', b.dataset.r === ATH_RANGE));
   const yTicks = { color: '#9ca3af', font: { family: 'DM Mono', size: 10 } };
   const base = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false } };
 
@@ -1503,18 +1535,18 @@ function renderAthCharts() {
   window._cAthMain = new Chart(document.getElementById('chartAthMain'), {
     type: 'line',
     data: { labels: D.labels, datasets: [
-      { label: 'WPEA', data: D.wpea, borderColor: '#38bdf8', borderWidth: 1.5, pointRadius: 0, spanGaps: true, tension: 0 },
-      { label: 'Portafolio', data: D.port, own: D.own, borderColor: '#a78bfa', borderWidth: 2, pointRadius: D.port.filter(v => v !== null).length < 30 ? 2 : 0, spanGaps: true, tension: 0 },
+      { label: 'WPEA', data: D.wpea, borderColor: '#38bdf8', backgroundColor: '#38bdf8', borderWidth: 1.5, pointRadius: D.labels.length <= 70 ? 1.5 : 0, spanGaps: true, tension: 0 },
+      { label: 'Portafolio', data: D.port, own: D.own, borderColor: '#a78bfa', backgroundColor: '#a78bfa', borderWidth: 2, pointRadius: D.port.filter(v => v !== null).length <= 70 ? 2.5 : 0, spanGaps: true, tension: 0 },
     ]},
     options: { ...base,
       plugins: { legend: { display: false }, tooltip: { callbacks: {
         title: it => it.length ? fmtDay(D.labels[it[0].dataIndex]) : '',
-        label: c => c.dataset.label === 'Portafolio' ? ` Portafolio: ${fmtPct1(c.dataset.own[c.dataIndex])} desde ${fmtDay(D.since)}` : ` WPEA: ${fmtPct1(c.raw)} desde ${fmtDay(D.labels[0])}` } } },
-      scales: { x: athAxis(D.labels, false), y: { ticks: { ...yTicks, callback: fmtPctAxis }, grid: { color: '#22272f' }, afterFit: fixedYWidth } } },
+        label: c => c.dataset.label === 'Portafolio' ? ` Portafolio: ${fmtPct1(c.dataset.own[c.dataIndex])} desde ${fmtDay(D.since)}` : ` WPEA: ${fmtPct1(c.raw)} desde ${fmtDay(D.start)}` } } },
+      scales: { x: athAxis(D.labels, false, short), y: { ticks: { ...yTicks, callback: fmtPctAxis }, grid: { color: '#22272f' }, afterFit: fixedYWidth } } },
   });
 
   const ddVals = D.dd.filter(v => v !== null);
-  const ddMin = Math.min(-20, Math.floor((Math.min(0, ...ddVals) - 3) / 5) * 5);
+  const ddMin = Math.min(-20, Math.floor((Math.min(0, ...ddVals) - 3) / 10) * 10);   // multiple of the 10 % step: no squeezed last label
   if (window._cAthDD) window._cAthDD.destroy();
   window._cAthDD = new Chart(document.getElementById('chartAthDD'), {
     type: 'line',
@@ -1522,11 +1554,11 @@ function renderAthCharts() {
     options: { ...base,
       plugins: { legend: { display: false }, tooltip: { callbacks: { title: it => it.length ? fmtDay(D.labels[it[0].dataIndex]) : '',
         label: c => ` ${fmtPct1(c.raw)} · ${athZone(c.raw / 100)}` } } },
-      scales: { x: athAxis(D.labels, true), y: { min: ddMin, max: 0, ticks: { ...yTicks, stepSize: 10, callback: fmtPctAxis }, grid: { color: '#22272f' }, afterFit: fixedYWidth } } },
+      scales: { x: athAxis(D.labels, true, short), y: { min: ddMin, max: 0, ticks: { ...yTicks, stepSize: 10, callback: fmtPctAxis }, grid: { color: '#22272f' }, afterFit: fixedYWidth } } },
     plugins: [zoneBandsPlugin],
   });
 
-  const L = cushionLevels(CUSHION_MONTHLY), cuD = PF_HIST.map(e => e[0]), cuV = PF_HIST.map(e => e[2]);
+  const L = cushionLevels(CUSHION_MONTHLY), cuD = PFW.map(e => e[0]), cuV = PFW.map(e => e[2]);
   const flat = (v, col, label) => ({ label, data: cuD.map(() => v), borderColor: col, borderWidth: 1, borderDash: [4, 4], pointRadius: 0 });
   if (window._cAthCu) window._cAthCu.destroy();
   window._cAthCu = new Chart(document.getElementById('chartAthCu'), {
@@ -1543,7 +1575,7 @@ function renderAthCharts() {
   });
 
   document.getElementById('athLegend').innerHTML =
-    `<span><i style="background:#38bdf8"></i>WPEA${D.labels.length ? ' desde ' + fmtDay(D.labels[0]) : ''}</span>` +
+    `<span><i style="background:#38bdf8"></i>WPEA${D.start ? ` ${fmtPct1(D.wpeaNow)} desde ${fmtDay(D.start)}` : ''}</span>` +
     `<span><i style="background:#a78bfa"></i>Portafolio${D.since ? ` ${fmtPct1(D.ownNow)} desde ${fmtDay(D.since)}` : ''}</span>`;
   const notes = [];
   if (!WPEA_HIST) notes.push('Histórico de WPEA no disponible todavía.');
