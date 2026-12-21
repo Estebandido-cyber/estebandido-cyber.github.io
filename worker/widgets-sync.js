@@ -186,8 +186,9 @@ async function calendar(env, url) {
   try {
     r = await fetch(target.toString(), { redirect: 'follow', headers: { 'Accept': 'application/json' } });
     try { json = JSON.parse(await r.text()); } catch (_) {}      // Apps Script errors come back as an HTML page
-  } catch (e) { return { status: 502, body: 'Calendar unreachable' }; }
-  if (!r.ok || !json) return { status: 502, body: 'Calendar error ' + r.status };
+  } catch (e) { return { status: 502, body: 'Calendar: Apps Script unreachable (check CAL_URL)' }; }
+  if (!r.ok) return { status: 502, body: `Calendar: Apps Script answered HTTP ${r.status} (check CAL_URL ends in /exec)` };
+  if (!json) return { status: 502, body: 'Calendar: Apps Script answered a web page, not data (deployment must be a Web app, access Anyone, with the latest version)' };
   if (json.error) return { status: 502, body: 'Calendar: ' + String(json.error).slice(0, 100) };
   const events = cleanCal(json);
   if (!events) return { status: 502, body: 'Calendar: bad answer' };

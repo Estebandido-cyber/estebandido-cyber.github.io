@@ -83,6 +83,7 @@ class FakeWorker:
     def __init__(self):
         self.store, self.meta, self.log, self.offline, self.max_body, self.ath, self.hist = {}, {}, [], False, None, {}, {}
         self.cal, self.cal_q = None, []    # /cal: list of events, or None = calendar not configured (503)
+        self.cal_err = None                # /cal: (status, body) to answer instead, e.g. (502, 'Calendar: unauthorized')
     def save_meta(self, k, body):
         try: obj = json.loads(body or '')
         except Exception: obj = None
@@ -116,6 +117,7 @@ class FakeWorker:
         if path == '/cal':                                          # Google Calendar "Fire" via the Apps Script bridge
             q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(rq.url).query).items()}
             self.cal_q.append(q)
+            if self.cal_err: return route.fulfill(status=self.cal_err[0], body=self.cal_err[1], headers=CORS)
             if self.cal is None: return route.fulfill(status=503, body='Calendar not configured', headers=CORS)
             st, en = int(q['start']), int(q['end'])
             evs = [e for e in self.cal if e['e'] > st and e['s'] < en]
@@ -1305,6 +1307,19 @@ def doit_week_view(b):
         w2 = FakeWorker(); ctx2 = new_context(b, w2); pg3, errs3 = open_page(ctx2, 'notes.html')
         pg3.click('#view-week')
         assert wait_until(pg3, lambda: 'not connected' in pg3.evaluate("document.getElementById('wk-body').innerText")), pg3.evaluate("document.getElementById('wk-body').innerText")
+        err = lambda: pg3.evaluate("(e => e.hidden ? '' : e.textContent)(document.getElementById('wk-err'))")
+        assert 'CAL_URL / CAL_TOKEN' in err(), err()
+        # The exact reason and what to check, for each kind of failure; it clears once the calendar answers
+        for st, body, want in [(502, 'Calendar: unauthorized', 'TOKEN written in the Apps Script'),
+                               (502, 'Calendar: calendar not found', 'CALENDAR_ID'),
+                               (502, 'Calendar: Apps Script answered a web page, not data (…)', 'access Anyone'),
+                               (404, 'Not found', 'latest worker/widgets-sync.js'),
+                               (500, '<b>boom</b>', 'HTTP 500: <b>boom</b>')]:
+            w2.cal_err = (st, body); pg3.click('#wk-refresh')
+            assert wait_until(pg3, lambda: want in err()), (st, body, err())
+        assert not pg3.query_selector('#wk-err b'), 'error text must not be HTML'
+        w2.cal_err = None; w2.cal = []; pg3.click('#wk-refresh')
+        assert wait_until(pg3, lambda: err() == '' and 'Nothing planned' in pg3.evaluate("document.getElementById('wk-body').innerText")), err()
         assert not errs and not errs3, (errs, errs3)
         ctx2.close()
 

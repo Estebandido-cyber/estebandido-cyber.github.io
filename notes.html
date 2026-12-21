@@ -404,7 +404,9 @@
   .vseg { background: transparent; border: none; color: var(--ink-dim); font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.5px; padding: 6px 11px; cursor: pointer; text-transform: uppercase; }
   .vseg + .vseg { border-left: 1px solid rgba(232,162,58,0.3); }
   .vseg.on { background: rgba(232,162,58,0.18); color: var(--accent); }
-  .postits-area[hidden], .week-area[hidden], .wk-overlay[hidden] { display: none !important; }
+  .postits-area[hidden], .week-area[hidden], .wk-overlay[hidden], .wk-err[hidden] { display: none !important; }
+  .wk-err { font-size: 12px; line-height: 1.45; color: #f0a0a0; background: rgba(217,95,95,0.10); border: 1px solid rgba(217,95,95,0.35); border-radius: 8px; padding: 7px 10px; word-break: break-word; }
+  .wk-err .fix { color: var(--ink-dim); }
   .week-area { grid-column: 1 / -1; grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .wk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .wk-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -539,6 +541,7 @@
       <span class="wk-status" id="wk-status"></span>
       <button class="wk-refresh" id="wk-refresh" onclick="WEEK.refresh()" title="Refresh from Google Calendar" aria-label="Refresh">↻</button>
     </div>
+    <div class="wk-err" id="wk-err" hidden><span class="why"></span> <span class="fix"></span></div>
     <div id="wk-body"></div>
     <div class="wk-hours" id="wk-hours"></div>
   </div>
@@ -1773,7 +1776,7 @@ const WEEK = (() => {
   async function load(fresh) {
     state.loading = true; renderStatus();
     const r = await FireCal.load({ fresh });
-    state = { ok: r.ok, error: r.error || null, loading: false };
+    state = { ok: r.ok, error: r.error || null, detail: r.detail || '', hint: r.hint || '', loading: false };
     data = r; lastLoad = Date.now();
     if (shown) render(); else renderStatus();
   }
@@ -1788,7 +1791,14 @@ const WEEK = (() => {
       : state.ok ? (at ? 'Google Calendar · ' + at : '')
       : state.error === 'not-configured' ? 'Calendar not connected yet'
       : state.error === 'key' ? 'Sync key needed'
-      : at ? 'Offline · copy from ' + dayAt + at : 'Offline';
+      : (state.error === 'offline' ? 'Offline' : 'Calendar error') + (at ? ' · copy from ' + dayAt + at : '');
+    // The exact reason + what to check, under the bar, while the last load failed
+    const box = el('wk-err'), show = !state.ok && !state.loading && !!state.detail;
+    box.hidden = !show;
+    if (show) {
+      box.querySelector('.why').textContent = state.detail;
+      box.querySelector('.fix').textContent = state.hint ? '→ ' + state.hint : '';
+    }
   }
 
   function renderTabs() {
@@ -1838,7 +1848,7 @@ const WEEK = (() => {
     if (!evs.length) {
       const msg = !state.ok && !data.events.length
         ? (state.error === 'not-configured' ? 'Google Calendar is not connected yet.<br>Once it is, the activities of your <b>Fire</b> calendar show up here.'
-                                            : 'Could not reach Google Calendar.')
+                                            : 'Could not load Google Calendar — the reason is shown above.')
         : 'Nothing planned in the <b>Fire</b> calendar this week.';
       body.innerHTML = `<div class="wk-empty">${msg}</div>`;
       el('wk-hours').innerHTML = '';

@@ -224,9 +224,12 @@ await t('cal: not configured 503, bad range 400, needs the key, GET only', async
 
 await t('cal: script errors, HTML pages and upstream failures → 502', async () => {
   const { env } = calEnv();
-  for (const [status, body] of [[200, '{"error":"unauthorized"}'], [200, '<html>Sign in</html>'], [500, 'boom'], [200, '{"v":1}']]) {
+  for (const [status, body, says] of [[200, '{"error":"unauthorized"}', 'Calendar: unauthorized'], [200, '<html>Sign in</html>', 'web page'],
+                                      [404, 'Not found', 'HTTP 404'], [200, '{"v":1}', 'bad answer']]) {
     await withFetch(() => [status, body], async () => {
-      assert.equal((await call(env, 'GET', `/cal?start=${S0}&end=${S1}`)).status, 502, body);
+      const r = await call(env, 'GET', `/cal?start=${S0}&end=${S1}`);
+      assert.equal(r.status, 502, body);
+      assert.ok(r.text.includes(says), r.text);
     });
   }
 });
