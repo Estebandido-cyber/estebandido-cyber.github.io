@@ -5,6 +5,7 @@
 <script src="lib/sync-auth.js"></script>
 <script src="lib/sync.js"></script>
 <script src="lib/drive.js"></script>
+<script src="lib/firecal.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FIRE Command Center</title>
@@ -396,6 +397,60 @@
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--ink-faint); border-radius: 2px; }
 
+  /* ═══════════════════════════════════════
+     WEEK — Google Calendar "Fire", read-only (lib/firecal.js)
+  ═══════════════════════════════════════ */
+  .view-seg { display: inline-flex; border: 1px solid rgba(232,162,58,0.45); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
+  .vseg { background: transparent; border: none; color: var(--ink-dim); font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.5px; padding: 6px 11px; cursor: pointer; text-transform: uppercase; }
+  .vseg + .vseg { border-left: 1px solid rgba(232,162,58,0.3); }
+  .vseg.on { background: rgba(232,162,58,0.18); color: var(--accent); }
+  .postits-area[hidden], .week-area[hidden], .wk-overlay[hidden] { display: none !important; }
+  .week-area { grid-column: 1 / -1; grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .wk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .wk-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .wk-tab { background: transparent; border: 1px solid var(--border); color: var(--ink-dim); font-family: 'DM Sans', sans-serif; font-size: 12px; padding: 5px 11px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .wk-tab.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  .wk-status { flex: 1; text-align: right; font-family: 'DM Mono', monospace; font-size: 10px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .wk-status.err { color: var(--red); }
+  .wk-refresh { background: transparent; border: 1px solid var(--border); color: var(--ink-dim); width: 30px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 15px; flex-shrink: 0; }
+  .wk-refresh.spin { animation: wkspin 0.9s linear infinite; }
+  @keyframes wkspin { to { transform: rotate(360deg); } }
+  .wk-grid { display: grid; grid-template-columns: 40px repeat(7, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: rgba(46,43,39,0.45); }
+  .wk-dh { padding: 5px 2px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink-dim); border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
+  .wk-dh.today { color: var(--accent); background: rgba(232,162,58,0.10); }
+  .wk-gut { position: relative; border-bottom: 1px solid transparent; }
+  .wk-gut span { position: absolute; right: 5px; transform: translateY(-50%); font-family: 'DM Mono', monospace; font-size: 10px; color: var(--ink-faint); }
+  .wk-col { position: relative; border-left: 1px solid var(--border); background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--pph) - 1px), rgba(240,234,216,0.05) calc(var(--pph) - 1px), rgba(240,234,216,0.05) var(--pph)); }
+  .wk-col.today { background-color: rgba(232,162,58,0.05); }
+  .wk-ev { position: absolute; border-radius: 6px; padding: 3px 5px; overflow: hidden; cursor: pointer; border: 1px solid rgba(0,0,0,0.25); font-size: 11.5px; line-height: 1.2; text-align: left; font-family: 'DM Sans', sans-serif; }
+  .wk-ev b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wk-ev small { display: block; font-family: 'DM Mono', monospace; font-size: 10px; opacity: 0.85; white-space: nowrap; }
+  .wk-ev.past, .wk-row.past { opacity: 0.42; }
+  .wk-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--red); z-index: 3; pointer-events: none; }
+  .wk-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .wk-hours { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-dim); align-items: center; }
+  .wk-hours i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
+  .wk-hours b { color: var(--ink); font-weight: 600; }
+  .wk-empty { text-align: center; color: var(--ink-dim); padding: 28px 16px; font-size: 13px; line-height: 1.6; border: 1px dashed var(--border); border-radius: 10px; }
+  /* phone: agenda list */
+  .wk-list { display: flex; flex-direction: column; gap: 10px; }
+  .wk-day h4 { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink-dim); margin-bottom: 5px; }
+  .wk-day.today h4 { color: var(--accent); }
+  .wk-row { display: flex; align-items: center; gap: 10px; padding: 3px 0; width: 100%; background: none; border: none; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+  .wk-row .tm { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--ink-dim); width: 86px; flex-shrink: 0; }
+  .wk-row .chip { border-radius: 6px; padding: 3px 8px; font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wk-row-now { border-top: 2px solid var(--red); margin: 3px 0; }
+  /* event sheet */
+  .wk-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 400; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .wk-sheet { background: var(--linen); border: 1px solid var(--border); border-radius: 14px; width: min(420px, 100%); max-height: 80vh; overflow: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .wk-sheet-head { display: flex; align-items: flex-start; gap: 10px; }
+  .wk-sheet-head .sw { width: 12px; height: 12px; border-radius: 4px; margin-top: 5px; flex-shrink: 0; }
+  .wk-sheet-head h3 { flex: 1; font-size: 17px; font-weight: 600; line-height: 1.3; word-break: break-word; }
+  .wk-sheet-head button { background: none; border: none; color: var(--ink-dim); font-size: 18px; cursor: pointer; line-height: 1; }
+  .wk-sheet .when { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--ink-dim); }
+  .wk-sheet .loc { font-size: 13px; color: var(--ink-dim); }
+  .wk-sheet .desc { font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; border-top: 1px solid var(--border); padding-top: 10px; }
+
   /* Responsive */
   @media (max-width: 900px) {
     .main-layout { grid-template-columns: 1fr; grid-template-rows: auto auto auto; padding: 16px; }
@@ -404,6 +459,7 @@
     .editor-area { grid-column: 1; grid-row: 2; }
     .notes-area { grid-column: 1; grid-row: 3; min-width: 0; max-width: 100%; width: 100%; }
     .docs-area { grid-column: 1; grid-row: 4; }
+    .week-area { grid-column: 1; grid-row: 1; }
   }
   @media (max-width: 600px) {
     .postit { width: 100%; }
@@ -415,6 +471,8 @@
     .main-layout { padding: 12px 16px 24px; }
     .docs-area { scroll-margin-top: 104px; }   /* header wraps to two rows */
     .jump-txt { display: none; }               /* icon only, so the header actions stay on one row */
+    .hdr-emoji { display: none; }              /* room for the Post-its | Week switch on the first row */
+    .vseg { padding: 5px 9px; }
   }
 </style>
 </head>
@@ -450,9 +508,13 @@
   <div class="logo">
     <span class="logo-do">DO</span><span class="logo-it">it</span><span class="logo-bang">!</span>
   </div>
-  <span style="font-size:20px;line-height:1;flex-shrink:0;">📝</span>
+  <span class="hdr-emoji" style="font-size:20px;line-height:1;flex-shrink:0;">📝</span>
   <div class="hdr-sep"></div>
   <div class="hdr-title">FIRE <span>Command Center</span></div>
+  <div class="view-seg" role="group" aria-label="View">
+    <button class="vseg on" id="view-postits" onclick="WEEK.show(false)" aria-pressed="true" title="Post-its">📝<span class="jump-txt"> Post-its</span></button>
+    <button class="vseg" id="view-week" onclick="WEEK.show(true)" aria-pressed="false" title="Week — Google Calendar Fire">📅<span class="jump-txt"> Week</span></button>
+  </div>
   <div class="hdr-spacer"></div>
   <div class="hdr-actions">
     <span class="cf-sync-status" id="cf-sync-status"></span>
@@ -463,11 +525,23 @@
 </header>
 
 <div class="drive-status-bar" id="drive-status-bar"></div>
+<div class="wk-overlay" id="wk-overlay" hidden></div>
 
 <div class="main-layout">
 
   <!-- SECTION 1: POST-ITS -->
   <div class="postits-area" id="postits-area"></div>
+
+  <!-- SECTION 1b: WEEK (Google Calendar "Fire", read-only; replaces the post-its while shown) -->
+  <div class="week-area" id="week" hidden>
+    <div class="wk-bar">
+      <div class="wk-tabs" id="wk-tabs"></div>
+      <span class="wk-status" id="wk-status"></span>
+      <button class="wk-refresh" id="wk-refresh" onclick="WEEK.refresh()" title="Refresh from Google Calendar" aria-label="Refresh">↻</button>
+    </div>
+    <div id="wk-body"></div>
+    <div class="wk-hours" id="wk-hours"></div>
+  </div>
 
   <!-- SECTION 2: EDITOR -->
   <div class="editor-area">
@@ -1664,6 +1738,213 @@ const DOCS = (() => {
   };
 })();
 
+// ═══════════════════════════════════════════════
+// WEEK — Google Calendar "Fire", read-only (data + colours in lib/firecal.js)
+// Post-its = tasks, Week = planned activities. Nothing here is saved to the cloud.
+// ═══════════════════════════════════════════════
+const WEEK = (() => {
+  const VIEW_KEY = 'doit_view';                        // per device: 'week' | 'postits'
+  const PHONE = () => window.matchMedia('(max-width: 600px)').matches;
+  const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let data = FireCal.cached() || { events: [], start: FireCal.weekWindow().start, at: null };
+  let state = { ok: true, error: null, loading: false }, tab = 0, shown = false, lastLoad = 0, tick = null;
+
+  const el = id => document.getElementById(id);
+  const weekStart = i => FireCal.addDays(FireCal.weekWindow().start, i * 7);
+  const inRange = (e, a, b) => e.e > a && e.s < b;
+
+  function show(on, { remember = true } = {}) {
+    shown = !!on;
+    el('week').hidden = !shown;
+    el('postits-area').hidden = shown;
+    el('view-week').classList.toggle('on', shown); el('view-week').setAttribute('aria-pressed', shown);
+    el('view-postits').classList.toggle('on', !shown); el('view-postits').setAttribute('aria-pressed', !shown);
+    if (remember) { try { localStorage.setItem(VIEW_KEY, shown ? 'week' : 'postits'); } catch (_) {} }
+    clearInterval(tick); tick = null;
+    if (shown) {
+      render();
+      if (Date.now() - lastLoad > 60000) load(false);
+      tick = setInterval(render, 60000);             // moves the now-line, dims what has ended
+    }
+  }
+
+  async function load(fresh) {
+    state.loading = true; renderStatus();
+    const r = await FireCal.load({ fresh });
+    state = { ok: r.ok, error: r.error || null, loading: false };
+    data = r; lastLoad = Date.now();
+    if (shown) render(); else renderStatus();
+  }
+
+  function renderStatus() {
+    const st = el('wk-status'), btn = el('wk-refresh');
+    btn.classList.toggle('spin', state.loading);
+    st.classList.toggle('err', !state.ok && !state.loading);
+    const at = data.at ? FireCal.fmtTime(data.at) : null;
+    const dayAt = data.at && FireCal.dayStart(data.at) !== FireCal.dayStart(Date.now()) ? FireCal.dayLabel(data.at) + ' ' : '';
+    st.textContent = state.loading ? 'Loading Google Calendar…'
+      : state.ok ? (at ? 'Google Calendar · ' + at : '')
+      : state.error === 'not-configured' ? 'Calendar not connected yet'
+      : state.error === 'key' ? 'Sync key needed'
+      : at ? 'Offline · copy from ' + dayAt + at : 'Offline';
+  }
+
+  function renderTabs() {
+    el('wk-tabs').innerHTML = [0, 1, 2, 3].map(i => {
+      const d = new Date(weekStart(i));
+      const lbl = i === 0 ? 'This week' : d.getDate() + ' ' + MON[d.getMonth()];
+      return `<button class="wk-tab${i === tab ? ' on' : ''}" data-i="${i}">${lbl}</button>`;
+    }).join('');
+  }
+
+  // Each event cut to the days it touches: { ev, day, s, e } with s/e in minutes from that day's 00:00
+  function segments(events, from) {
+    const out = [];
+    for (let d = 0; d < 7; d++) {
+      const a = FireCal.addDays(from, d), b = FireCal.addDays(from, d + 1);
+      for (const ev of events) {
+        if (!inRange(ev, a, b)) continue;
+        out.push({ ev, day: d, s: (Math.max(ev.s, a) - a) / 60000, e: (Math.min(ev.e, b) - a) / 60000 });
+      }
+    }
+    return out;
+  }
+  // Side-by-side lanes for overlapping events of one day
+  function lanes(segs) {
+    segs.sort((x, y) => x.s - y.s || y.e - x.e);
+    let cluster = [], end = -1, laneEnds = [];
+    const close = () => { const n = laneEnds.length; cluster.forEach(c => c.n = n); cluster = []; laneEnds = []; };
+    for (const sg of segs) {
+      if (sg.s >= end && cluster.length) close();
+      let i = laneEnds.findIndex(x => x <= sg.s);
+      if (i < 0) { i = laneEnds.length; laneEnds.push(0); }
+      laneEnds[i] = sg.e; sg.lane = i; cluster.push(sg); end = Math.max(end, sg.e);
+    }
+    if (cluster.length) close();
+    return segs;
+  }
+
+  function render() {
+    renderTabs(); renderStatus();
+    const from = weekStart(tab), to = FireCal.addDays(from, 7), now = Date.now();
+    const evs = data.events.filter(e => inRange(e, from, to));
+    const colors = FireCal.colors(data.events);
+    const col = e => colors[FireCal.keyword(e.t)] || FireCal.PAL[0];
+    const body = el('wk-body');
+    body.onclick = ev => { const b = ev.target.closest('[data-ev]'); if (b) openSheet(b.dataset.ev); };
+
+    if (!evs.length) {
+      const msg = !state.ok && !data.events.length
+        ? (state.error === 'not-configured' ? 'Google Calendar is not connected yet.<br>Once it is, the activities of your <b>Fire</b> calendar show up here.'
+                                            : 'Could not reach Google Calendar.')
+        : 'Nothing planned in the <b>Fire</b> calendar this week.';
+      body.innerHTML = `<div class="wk-empty">${msg}</div>`;
+      el('wk-hours').innerHTML = '';
+      return;
+    }
+    if (PHONE()) renderList(body, evs, from, now, col); else renderGrid(body, evs, from, now, col);
+    const hrs = FireCal.hours(evs, from, to), total = hrs.reduce((t, h) => t + h.min, 0);
+    el('wk-hours').innerHTML = hrs.map(h => `<span><i style="background:${(colors[h.k] || FireCal.PAL[0]).bg}"></i>${esc(h.label)} ${FireCal.fmtHours(h.min)}</span>`).join('')
+      + `<span>Total <b>${FireCal.fmtHours(total)}</b></span>`;
+  }
+
+  function dayHead(from, d, now) {
+    const ms = FireCal.addDays(from, d), dt = new Date(ms);
+    return { ms, today: FireCal.dayStart(now) === ms, txt: DOW[d] + ' ' + dt.getDate() };
+  }
+
+  function renderGrid(body, evs, from, now, col) {
+    const segs = segments(evs, from);
+    let lo = Math.floor(Math.min(...segs.map(s => s.s)) / 60), hi = Math.ceil(Math.max(...segs.map(s => s.e)) / 60);
+    while (hi - lo < 8) { if (hi < 24) hi++; if (hi - lo < 8 && lo > 0) lo--; }
+    body.innerHTML = '<div class="wk-grid" id="wk-grid"></div>';
+    const grid = el('wk-grid');
+    const top = grid.getBoundingClientRect().top + window.scrollY;
+    const avail = window.innerHeight - Math.min(top, 160) - 26 - 44;          // day header + hours line
+    const pph = Math.max(24, Math.min(56, Math.floor(avail / (hi - lo))));
+    const H = (hi - lo) * pph, y = min => (min - lo * 60) / 60 * pph;
+    grid.style.setProperty('--pph', pph + 'px');
+    let html = '<div></div>';
+    for (let d = 0; d < 7; d++) { const h = dayHead(from, d, now); html += `<div class="wk-dh${h.today ? ' today' : ''}">${h.txt}</div>`; }
+    html += `<div class="wk-gut" style="height:${H}px">` + Array.from({ length: hi - lo - 1 }, (_, i) =>
+      `<span style="top:${(i + 1) * pph}px">${lo + i + 1}h</span>`).join('') + '</div>';
+    for (let d = 0; d < 7; d++) {
+      const h = dayHead(from, d, now);
+      const daySegs = lanes(segs.filter(s => s.day === d));
+      html += `<div class="wk-col${h.today ? ' today' : ''}" style="height:${H}px">`;
+      for (const sg of daySegs) {
+        const c = col(sg.ev), ty = y(sg.s), hgt = Math.max(16, y(sg.e) - ty - 2);
+        const w = 100 / sg.n, left = sg.lane * w;
+        html += `<button class="wk-ev${sg.ev.e <= now ? ' past' : ''}" data-ev="${esc(sg.ev.id)}" title="${esc(sg.ev.t)}"
+          style="top:${ty + 1}px;height:${hgt}px;left:calc(${left}% + 2px);width:calc(${w}% - 4px);background:${c.bg};color:${c.tx}">
+          <b>${esc(sg.ev.t)}</b>${hgt >= 30 ? `<small>${FireCal.fmtTime(sg.ev.s)}–${FireCal.fmtTime(sg.ev.e)}</small>` : ''}</button>`;
+      }
+      if (h.today) {
+        const m = (now - h.ms) / 60000;
+        if (m >= lo * 60 && m <= hi * 60) html += `<div class="wk-now" style="top:${y(m)}px"></div>`;
+      }
+      html += '</div>';
+    }
+    grid.innerHTML = html;
+  }
+
+  function renderList(body, evs, from, now, col) {
+    let html = '<div class="wk-list">';
+    for (let d = 0; d < 7; d++) {
+      const h = dayHead(from, d, now), b = FireCal.addDays(from, d + 1);
+      const day = evs.filter(e => inRange(e, h.ms, b)).sort((x, y) => x.s - y.s);
+      if (!day.length) continue;
+      html += `<div class="wk-day${h.today ? ' today' : ''}"><h4>${h.txt}${h.today ? ' · Today' : ''}</h4>`;
+      let nowDone = !h.today;
+      for (const e of day) {
+        if (!nowDone && e.e > now) { if (day.some(x => x.e <= now)) html += '<div class="wk-row-now"></div>'; nowDone = true; }
+        const c = col(e);
+        html += `<button class="wk-row${e.e <= now ? ' past' : ''}" data-ev="${esc(e.id)}"><span class="tm">${FireCal.fmtTime(e.s)}–${FireCal.fmtTime(e.e)}</span>`
+              + `<span class="chip" style="background:${c.bg};color:${c.tx}">${esc(e.t)}</span></button>`;
+      }
+      html += '</div>';
+    }
+    body.innerHTML = html + '</div>';
+  }
+
+  // Google descriptions can hold a little HTML: shown as plain text
+  function plain(html) {
+    const t = document.createElement('textarea');
+    t.innerHTML = String(html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n').replace(/<[^>]*>/g, '');
+    return t.value.trim();
+  }
+  function openSheet(id) {
+    const e = data.events.find(x => x.id === id);
+    if (!e) return;
+    const c = FireCal.colors(data.events)[FireCal.keyword(e.t)] || FireCal.PAL[0];
+    const d = new Date(e.s);
+    const when = `${DOW[(d.getDay() + 6) % 7]} ${d.getDate()} ${MON[d.getMonth()]} · ${FireCal.fmtTime(e.s)}–${FireCal.fmtTime(e.e)} · ${FireCal.fmtHours((e.e - e.s) / 60000)}`;
+    const ov = el('wk-overlay');
+    ov.innerHTML = `<div class="wk-sheet" role="dialog" aria-modal="true" aria-label="${esc(e.t)}">
+      <div class="wk-sheet-head"><span class="sw" style="background:${c.bg}"></span><h3>${esc(e.t)}</h3><button onclick="WEEK.closeSheet()" aria-label="Close">✕</button></div>
+      <div class="when">${when}</div>${e.l ? `<div class="loc">📍 ${esc(e.l)}</div>` : ''}${e.d ? `<div class="desc"></div>` : ''}</div>`;
+    if (e.d) ov.querySelector('.desc').textContent = plain(e.d);
+    ov.hidden = false;
+  }
+  function closeSheet() { el('wk-overlay').hidden = true; }
+
+  function init() {
+    el('wk-tabs').onclick = ev => { const b = ev.target.closest('.wk-tab'); if (b) { tab = +b.dataset.i; render(); } };
+    el('wk-overlay').onclick = ev => { if (ev.target.id === 'wk-overlay') closeSheet(); };
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !el('wk-overlay').hidden) closeSheet(); });
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (shown) render(); }, 150); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && shown && Date.now() - lastLoad > 5 * 60000) load(false);
+    });
+    let v = null; try { v = localStorage.getItem(VIEW_KEY); } catch (_) {}
+    show(location.hash === '#week' || (location.hash !== '#docs' && v === 'week'), { remember: false });
+  }
+
+  return { init, show, refresh: () => load(true), closeSheet, data: () => data };
+})();
+
 // Header "🗂 Docs" button (and docs.html, which redirects to notes.html#docs)
 function goToDocs(smooth = true) {
   document.getElementById('docs').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
@@ -1686,6 +1967,7 @@ loadFromLS();
 renderAll();
 cloudLoad();
 DOCS.init();
+WEEK.init();
 if (location.hash === '#docs') requestAnimationFrame(() => goToDocs(false));
 </script>
 </body>

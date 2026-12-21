@@ -5,6 +5,7 @@
 <script src="lib/sync-auth.js"></script>
 <script src="lib/sync.js"></script>
 <script src="lib/water.js"></script>
+<script src="lib/firecal.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Life Hub</title>
@@ -40,9 +41,6 @@
     --accent-calc: #00e5a0;
     --accent-calc-dim: rgba(0,229,160,0.12);
     --accent-calc-glow: rgba(0,229,160,0.25);
-    --accent-planner: #a78bfa;
-    --accent-planner-dim: rgba(167,139,250,0.12);
-    --accent-planner-glow: rgba(167,139,250,0.25);
     --accent-fire: #7dd3fc;
     --accent-fire-dim: rgba(125,211,252,0.12);
     --accent-fire-glow: rgba(125,211,252,0.25);
@@ -310,9 +308,6 @@
   .tile-calc { border-color: rgba(0,229,160,0.3); }
   .tile-calc::before { background: radial-gradient(ellipse at top left, var(--accent-calc-dim), transparent 70%); }
   .tile-calc:hover { border-color: var(--accent-calc-glow); }
-  .tile-planner { border-color: rgba(167,139,250,0.3); }
-  .tile-planner::before { background: radial-gradient(ellipse at top left, var(--accent-planner-dim), transparent 70%); }
-  .tile-planner:hover { border-color: var(--accent-planner-glow); }
   .tile-fire { border-color: rgba(125,211,252,0.3); }
   .tile-fire::before { background: radial-gradient(ellipse at top left, var(--accent-fire-dim), transparent 70%); }
   .tile-fire:hover { border-color: var(--accent-fire-glow); }
@@ -352,7 +347,19 @@
     .tile-notes .doit-col:first-child { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
     .tile-notes .doit-item:nth-child(n+5) { display: none; }
   }
-  .doit-docs { font-family: 'DM Sans', sans-serif; font-size: 10.5px; color: var(--muted); letter-spacing: 0; }
+  /* Next two activities of the Google Calendar "Fire" (lib/firecal.js), above the save time */
+  .doit-next { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 6px; margin-bottom: 2px; border-top: 1px solid var(--border); }
+  .doit-next:empty { display: none; }
+  .dn-row { display: flex; align-items: center; gap: 7px; min-width: 0; font-family: 'DM Sans', sans-serif; letter-spacing: 0; }
+  .dn-when { font-family: 'DM Mono', monospace; font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtle); width: 62px; flex-shrink: 0; white-space: nowrap; }
+  .dn-time { font-family: 'DM Mono', monospace; font-size: 10.5px; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
+  .dn-chip { font-size: 11.5px; font-weight: 600; border-radius: 5px; padding: 1px 7px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dn-none { font-family: 'DM Sans', sans-serif; font-size: 11px; color: var(--subtle); letter-spacing: 0; }
+  @media (max-width: 600px) {                    /* half-width tile: the name goes under day + time when it doesn't fit */
+    .dn-row { flex-wrap: wrap; gap: 2px 6px; }
+    .dn-when { width: auto; }
+    .dn-chip { max-width: 100%; }
+  }
   .doit-col-title { font-family: 'DM Mono', monospace; font-size: 9.5px; letter-spacing: 0.1em; color: var(--subtle); text-transform: uppercase; margin-bottom: 4px; flex-shrink: 0; }
   .tile-lukas { border-color: rgba(239,68,68,0.3); }
   .tile-lukas::before { background: radial-gradient(ellipse at top left, rgba(239,68,68,0.1), transparent 70%); }
@@ -390,7 +397,6 @@
   }
   .tile-tracker .tile-icon { background: var(--accent-tracker-dim); }
   .tile-calc .tile-icon    { background: var(--accent-calc-dim); }
-  .tile-planner .tile-icon { background: var(--accent-planner-dim); }
   .tile-fire .tile-icon    { background: var(--accent-fire-dim); }
 
   .tile-name {
@@ -403,7 +409,6 @@
   }
   .tile-tracker .tile-name { color: var(--accent-tracker); }
   .tile-calc .tile-name    { color: var(--accent-calc); }
-  .tile-planner .tile-name { color: var(--accent-planner); }
   .tile-fire .tile-name    { color: var(--accent-fire); }
 
   .tile-stats {
@@ -689,9 +694,6 @@ const TILES = [
   { id: 'fire',    name: 'FIRE Sim',   icon: '🔥', file: 'FIRE_SIM.html',           key: 'fire-sim',
     hub: fireFromHub, paint: paintFire,
     full: cf => { const d = cf || safeParse(safeGet('fire-sim-v1')); return [fireFromData(d), d?.savedAt]; } },
-  { id: 'planner', name: 'Week Plan',  icon: '📅', file: 'WEEK_PLANNER.html',       key: 'weekplanner',
-    hub: plannerFromHub, paint: paintPlanner,
-    full: cf => [plannerFromData(cf || buildLocalPlanner()), safeGet('weekplan_savedAt')] },
   { id: 'strat',   name: 'Strat',      icon: '♞', file: 'FIRE_strat.html',         key: null,
     stats: `
         <div class="stat"><div class="stat-value" style="font-size:13px;line-height:1.3">Personal FIRE Roadmap</div></div>
@@ -1000,23 +1002,38 @@ function doitFromData(data) {
 function doitFromHub(h) { return { today: h.today || [], week: h.week || [], tT: h.tT, tW: h.tW }; }
 function paintDoIt(v, savedAt) {
   const el = document.getElementById('stats-notes');
-  if (!v) { el.innerHTML = noData('Open Do it! to start'); return; }
+  if (!v) { el.innerHTML = noData('Open Do it! to start'); document.getElementById('footer-notes').innerHTML = `<div class="doit-next" id="doit-next">${nextHTML()}</div>`; return; }
   const renderItems = items => items.length > 0
     ? items.map(t => `<div class="doit-item">◦ ${esc(t)}</div>`).join('')
     : `<div class="doit-item" style="opacity:0.4">All clear ✓</div>`;
   // tW null = only one post-it; missing titles (older saves) = the old fixed labels
   const col = (t, items) => `<div class="doit-col"><div class="doit-col-title">${esc(t)}</div>${renderItems(items)}</div>`;
   el.innerHTML = col(v.tT || 'Today', v.today) + (v.tW === null ? '' : col(v.tW || 'This week', v.week));
-  const n = docsCount();
   document.getElementById('footer-notes').innerHTML =
-    `<span class="doit-docs">🗂 ${n} doc${n === 1 ? '' : 's'}</span>` + (savedAt ? ' · ' + esc(fmtAgo(savedAt)) : '');
+    `<div class="doit-next" id="doit-next">${nextHTML()}</div>` + (savedAt ? esc(fmtAgo(savedAt)) : '');
 }
-// Docs live inside Do it! since Dec 2026 (no tile of their own) but keep cloud key 'docs': its summary
-// `n` is the tile's doc count — this device's own summary when it is newer than the cloud's
-function docsCount() {
-  const c = lastHub.docs, l = LifeSync.localHub('docs');
-  const e = l?.hub && (!c?.hub || timeOf(l.savedAt) > timeOf(c.savedAt)) ? l : c;
-  return e?.hub?.n || 0;
+// Next two activities of the Google Calendar "Fire" (read-only, lib/firecal.js): whatever comes next,
+// today or later; one in progress shows as "Now". Nothing while the calendar has never answered.
+let calData = null;
+function nextHTML(now = Date.now()) {
+  const d = calData || FireCal.cached();
+  if (!d) return '';
+  const next = FireCal.upcoming(d.events, now, 2), colors = FireCal.colors(d.events);
+  if (!next.length) return '<div class="dn-none">No activities planned</div>';
+  return next.map(e => {
+    const c = colors[FireCal.keyword(e.t)] || FireCal.PAL[0], on = e.s <= now;
+    return `<div class="dn-row"><span class="dn-when">${on ? 'Now' : esc(FireCal.dayLabel(e.s, now))}</span>`
+      + `<span class="dn-time">${on ? '→ ' + FireCal.fmtTime(e.e) : FireCal.fmtTime(e.s)}</span>`
+      + `<span class="dn-chip" style="background:${c.bg};color:${c.tx}">${esc(e.t)}</span></div>`;
+  }).join('');
+}
+function paintNext() { const n = document.getElementById('doit-next'); if (n) n.innerHTML = nextHTML(); }
+let calLoadedAt = 0;
+async function loadCal() {
+  calLoadedAt = Date.now();
+  const r = await FireCal.load();
+  if (r.ok || r.cached) calData = r;
+  paintNext();
 }
 
 // ── Xpenser ──
@@ -1093,37 +1110,6 @@ function paintCalc(v, savedAt) {
     `<div class="stat tx-saved"><div class="stat-label">Expenses</div><div class="stat-value">${exp !== null ? fmt(exp) : '—'}</div></div></div>`;
   el.innerHTML = row('now', v.now, v.nowExp, true) + '<div class="stat-divider"></div>' + row('FIRE', v.fire, v.fireExp);
   setFoot('footer-calc', savedAt);
-}
-
-// ── Week Plan ──
-function plannerFromData(data) {
-  if (!data) return null;
-  // Cloudflare: { acts, weekPlaces, curWeek, weekNotes } — weekPlaces is array of week objects; each value has dur field
-  const curWeek = data.curWeek ?? 0;
-  const blocks  = Object.values(data.weekPlaces?.[curWeek] || {});
-  const dayMap  = {mon:0,tue:1,wed:2,thu:3,fri:4};
-  const byDay   = [0,0,0,0,0];
-  let hours = 0;
-  blocks.forEach(b => {
-    if (!b || typeof b !== 'object') return;
-    const dur = parseFloat(b.dur)||0;
-    hours += dur;
-    const d = typeof b.d === 'number' ? b.d : (dayMap[b.d] ?? -1);
-    if (d >= 0 && d <= 4) byDay[d] += dur;
-  });
-  return { week: curWeek, hours, free: byDay.filter(h => h < 2).length };
-}
-function plannerFromHub(h) { return { week: h.week ?? 0, hours: h.hours ?? 0, free: h.free ?? 0 }; }
-function paintPlanner(v, savedAt) {
-  const el = document.getElementById('stats-planner');
-  if (!v) { el.innerHTML = noData('Open planner to start'); return; }
-  el.innerHTML =
-    statHTML('Current week', 'Week ' + (v.week + 1)) +
-    '<div class="stat-divider"></div>' +
-    statHTML('Hours planned', v.hours + 'h', true) +
-    '<div class="stat-divider"></div>' +
-    statHTML('Available this week', v.free === 1 ? '1 free day' : `${v.free} free days`);
-  setFoot('footer-planner', savedAt);
 }
 
 // ── FIRE Sim ──
@@ -1286,15 +1272,6 @@ function lukasSavedAt(v, cf) {
   if (ts && ts > (at || '')) at = ts;
   return at;
 }
-function buildLocalPlanner() {
-  const curWeek   = parseInt(safeGet('weekplan_curweek')||'0')||0;
-  const weekPlaces = [];
-  for (let w = 0; w < 4; w++) weekPlaces.push(safeParse(safeGet('weekplan_week'+w))||{});
-  const acts      = safeParse(safeGet('weekplan_acts')) || [];
-  const weekNotes = safeParse(safeGet('weekplan_notes')) || [];
-  return { acts, weekPlaces, curWeek, weekNotes };
-}
-
 // ── LOAD ALL — summaries first, per-widget fetch only for widgets without one ──
 let lastHub = {};
 const cloudDone = new Set();               // tiles painted from cloud data in the current load
@@ -1388,6 +1365,11 @@ function loadFromLocalStorage() {
 
 renderLayout();
 loadAll();
+loadCal();
+setInterval(paintNext, 60000);                 // an activity that has ended drops off the tile
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - calLoadedAt > 5 * 60000) loadCal(); else paintNext();
+});
 </script>
 </body>
 </html>

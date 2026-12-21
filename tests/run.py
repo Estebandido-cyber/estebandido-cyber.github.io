@@ -33,6 +33,8 @@ SAVE_BY_CLICK = {'WEEK_PLANNER.html': '#clearbtn'}
 # Read-only access to another widget's cloud data (GET only, never POST)
 CROSS_READS = {'kals_track.html': {'workout', 'water'}, 'notes.html': {'docs'}}   # notes.html also owns 'docs' (Docs section), saved only on Docs edits
 DRIVE_STATUS_IDS = ['drive-status-bar', 'drive-status', 'statusText']
+# Pages still served but without a Hub tile: Week Plan (retired Dec 2026, its week now comes from Google Calendar in Do it!)
+NO_TILE = {'weekplanner'}
 
 
 # ───────────────────────── helpers ─────────────────────────
@@ -78,7 +80,9 @@ def wait_until(pg, fn, timeout=6.0):
 
 class FakeWorker:
     """Mock of worker/widgets-sync.js: /data/<key>, and /hub built from each save's `hub` (KV metadata)."""
-    def __init__(self): self.store, self.meta, self.log, self.offline, self.max_body, self.ath, self.hist = {}, {}, [], False, None, {}, {}
+    def __init__(self):
+        self.store, self.meta, self.log, self.offline, self.max_body, self.ath, self.hist = {}, {}, [], False, None, {}, {}
+        self.cal, self.cal_q = None, []    # /cal: list of events, or None = calendar not configured (503)
     def save_meta(self, k, body):
         try: obj = json.loads(body or '')
         except Exception: obj = None
@@ -109,6 +113,13 @@ class FakeWorker:
             src = self.ath if path == '/ath' else self.hist
             if t in src: return route.fulfill(status=200, body=json.dumps({'ticker': t, **src[t]}), headers=JSONH)
             return route.fulfill(status=502, body='Upstream', headers=CORS)
+        if path == '/cal':                                          # Google Calendar "Fire" via the Apps Script bridge
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(rq.url).query).items()}
+            self.cal_q.append(q)
+            if self.cal is None: return route.fulfill(status=503, body='Calendar not configured', headers=CORS)
+            st, en = int(q['start']), int(q['end'])
+            evs = [e for e in self.cal if e['e'] > st and e['s'] < en]
+            return route.fulfill(status=200, body=json.dumps({'v': 1, 'at': int(time.time() * 1000), 'events': evs}), headers=JSONH)
         return route.fulfill(status=200, body='{}', headers=JSONH)   # /price etc.
     def posted(self, k): return json.loads(self.store[k]) if k in self.store else None
     def keys(self, method): return {p[6:] for m, p, _ in self.log if m == method and p.startswith('/data/')}
@@ -237,7 +248,7 @@ def cloud_sync_load_and_save(b):
 
 @test
 def hub_reads_every_widget_key(b):
-    expected = {w['key'] for w in widget_info().values() if w['key']}
+    expected = {w['key'] for w in widget_info().values() if w['key']} - NO_TILE
     worker = FakeWorker(); ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'index.html')
     assert wait_until(pg, lambda: expected <= worker.keys('GET')), f'Hub did not read: {expected - worker.keys("GET")}'
@@ -1206,6 +1217,97 @@ def doit_postits_rules(b):
     assert not errs and not errs2, (errs, errs2)
     ctx.close(); ctx2.close()
 
+def local_ms(dt): return int(time.mktime(dt.timetuple()) * 1000)
+def this_monday():
+    import datetime
+    d = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return d - datetime.timedelta(days=d.weekday())
+def cal_ev(t, day, h1, m1, h2, m2, **kw):
+    import datetime
+    mon = this_monday()
+    s = mon + datetime.timedelta(days=day, hours=h1, minutes=m1); e = mon + datetime.timedelta(days=day, hours=h2, minutes=m2)
+    return {'id': '%s-%d' % (t, day), 't': t, 's': local_ms(s), 'e': local_ms(e), **kw}
+
+@test
+def doit_week_calendar_rules(b):
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'notes.html'); pg.wait_for_timeout(200)
+    r = pg.evaluate("""() => {
+      const F = FireCal, at = (d, h, m = 0) => new Date(2026, 11, 21 + d, h, m).getTime();   // Mon 21 Dec 2026 + d
+      const ev = (t, d, h1, h2, m2 = 0) => ({ id: t + d, t, s: at(d, h1), e: at(d, h2, m2) });
+      const evs = [ev('Bici Saône', 0, 10, 13), ev('la bici corta', 2, 9, 10), ev('Drums', 1, 18, 19, 30),
+                   { id: 'x', t: 'Late chess', s: at(6, 23), e: at(7, 1) }, ev('Chess', 9, 19, 21)];
+      const w = F.weekWindow(at(2, 15));
+      const names = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon'.split(' ');
+      const many = F.colors(names.map((t, i) => ({ t, s: i, e: i + 1 })));
+      const col = F.colors(evs);
+      return {
+        win: [w.start === at(0, 0), w.end === new Date(2027, 0, 18).getTime()],
+        kw: [F.keyword('Bici Saône'), F.keyword('la bici corta'), F.keyword('ÉTUDE fiscale'), F.label('bici corta'), F.label('Bici Saône')],
+        same: col.bici === col.bici && F.colors(evs.slice(0, 2)).bici.bg === F.colors(evs.slice(1, 2)).bici.bg,
+        distinct: new Set(Object.values(many).map(c => c.bg)).size,
+        hours: F.hours(evs, at(0, 0), at(7, 0)).map(h => [h.label, h.min]),
+        next: F.upcoming(evs, at(1, 18, 45), 2).map(e => e.t),
+        fmt: [F.fmtHours(90), F.fmtHours(120), F.fmtHours(20), F.fmtTime(at(0, 9, 5))],
+      };
+    }""")
+    assert r['win'] == [True, True], 'window = Monday 00:00 → +4 weeks'
+    assert r['kw'] == ['bici', 'bici', 'etude', 'Bici', 'Bici'], r['kw']
+    assert r['same'], 'a keyword keeps its colour when other activities are added'
+    assert r['distinct'] == 20, f'20 different keywords → 20 different colours: {r["distinct"]}'
+    assert r['hours'] == [['Bici', 240], ['Drums', 90], ['Late', 60]], f'per keyword, cut at the week edge: {r["hours"]}'
+    assert r['next'] == ['Drums', 'la bici corta'], f'one in progress counts first: {r["next"]}'
+    assert r['fmt'] == ['1,5 h', '2 h', '0,3 h', '09:05'], r['fmt']
+    assert not errs, errs
+    ctx.close()
+
+@test
+def doit_week_view(b):
+    worker = FakeWorker()
+    worker.cal = [cal_ev('Bici Saône', 0, 10, 0, 13, 0), cal_ev('Drums <b>x</b>', 1, 18, 0, 19, 30, d='Line1<br>Line <b>2</b> &amp; more', l='Studio'),
+                  cal_ev('bici corta', 3, 9, 0, 10, 0), cal_ev('Overlap A', 4, 10, 0, 12, 0), cal_ev('Overlap B', 4, 11, 0, 12, 0),
+                  cal_ev('Chess', 9, 19, 0, 21, 0)]
+    with Server() as srv:
+        ctx = new_context(b, worker)
+        pg = ctx.new_page(); pg.set_viewport_size({'width': 1070, 'height': 596}); errs = []
+        pg.on('pageerror', lambda e: errs.append(str(e)[:160]))
+        pg.goto(srv.base + 'notes.html'); pg.wait_for_timeout(300)
+        assert not worker.cal_q, 'the calendar is only read when the week is shown'
+        pg.click('#view-week')
+        assert wait_until(pg, lambda: pg.evaluate("document.querySelectorAll('.wk-ev').length") == 5), pg.evaluate("document.getElementById('wk-body').innerText")
+        assert pg.evaluate("document.getElementById('postits-area').hidden"), 'post-its hidden while the week is shown'
+        bg = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.wk-ev')].map(e => [e.title, e.style.background]))")
+        assert bg['Bici Saône'] == bg['bici corta'] != bg['Drums <b>x</b>'], f'colour by first word: {bg}'
+        assert not pg.query_selector('.wk-ev b b'), 'titles must be escaped'
+        hrs = pg.evaluate("document.getElementById('wk-hours').innerText")
+        assert 'Bici 4 h' in hrs and 'Drums 1,5 h' in hrs and 'Overlap 3 h' in hrs and 'Total 8,5 h' in hrs, hrs
+        ov = pg.evaluate("[...document.querySelectorAll('.wk-ev')].filter(e => e.title.startsWith('Overlap')).map(e => [e.getBoundingClientRect().left, e.getBoundingClientRect().width])")
+        assert ov[0][0] != ov[1][0] and abs(ov[0][1] - ov[1][1]) < 2, f'overlapping events side by side: {ov}'
+        h = pg.evaluate("document.querySelector('.wk-grid').getBoundingClientRect().bottom")
+        assert h <= 596 - 20, f'tablet: the week fits without scrolling ({h})'
+        pg.click('.wk-ev[title="Drums <b>x</b>"]')
+        assert pg.evaluate("document.querySelector('.wk-sheet h3').textContent") == 'Drums <b>x</b>'
+        assert pg.evaluate("document.querySelector('.wk-sheet .desc').textContent") == 'Line1\nLine 2 & more'
+        assert 'Studio' in pg.evaluate("document.querySelector('.wk-sheet .loc').textContent")
+        pg.keyboard.press('Escape'); assert pg.evaluate("document.getElementById('wk-overlay').hidden")
+        pg.click('.wk-tab[data-i="1"]')
+        assert pg.evaluate("[...document.querySelectorAll('.wk-ev')].map(e => e.title)") == ['Chess']
+        n = len(worker.cal_q); pg.click('#wk-refresh')
+        assert wait_until(pg, lambda: len(worker.cal_q) > n and worker.cal_q[-1].get('fresh') == '1'), '↻ must skip the cache'
+        # Remembered per device; phone = agenda list, no grid
+        pg2 = ctx.new_page(); pg2.set_viewport_size({'width': 411, 'height': 784}); pg2.on('pageerror', lambda e: errs.append(str(e)[:160]))
+        pg2.goto(srv.base + 'notes.html')
+        assert wait_until(pg2, lambda: pg2.evaluate("document.querySelectorAll('.wk-row').length") == 5), 'phone list'
+        assert not pg2.query_selector('.wk-grid') and not pg2.evaluate("document.getElementById('week').hidden")
+        assert 'doit-lcc' not in worker.keys('POST') and 'docs' not in worker.keys('POST'), 'viewing the week never saves'
+        ctx.close()
+        # Calendar not configured yet: a clear message, no error
+        w2 = FakeWorker(); ctx2 = new_context(b, w2); pg3, errs3 = open_page(ctx2, 'notes.html')
+        pg3.click('#view-week')
+        assert wait_until(pg3, lambda: 'not connected' in pg3.evaluate("document.getElementById('wk-body').innerText")), pg3.evaluate("document.getElementById('wk-body').innerText")
+        assert not errs and not errs3, (errs, errs3)
+        ctx2.close()
+
 @test
 def docs_videos_and_links(b):
     worker = FakeWorker(); ctx = new_context(b, worker)
@@ -1814,7 +1916,7 @@ def hub_renders_from_summaries_only(b):
     assert wait_until(pg, lambda: '850' in stats_text(pg, 'calc')), 'Hub did not render summaries'
     pg.wait_for_timeout(300)
     assert worker.keys('GET') - {'water'} == set(), f'Hub fetched full payloads although summaries exist: {worker.keys("GET")}'   # water = the Hub's own data
-    t = {k: stats_text(pg, k) for k in ('notes', 'tracker', 'calc', 'planner', 'fire', 'workout', 'kals', 'lukas', 'bici')}
+    t = {k: stats_text(pg, k) for k in ('notes', 'tracker', 'calc', 'fire', 'workout', 'kals', 'lukas', 'bici')}
     assert '<b>bold</b> & co' in t['notes'] and not pg.query_selector('#stats-notes b'), 'Do it! text must be escaped'
     assert '43' in t['tracker'], t['tracker']
     assert '90%' in t['tracker'], t['tracker']
@@ -1822,7 +1924,7 @@ def hub_renders_from_summaries_only(b):
     assert all(x in calc for x in ('850 €', '-120 €', '3 075 €', '2 410 €')), f'Calculator tile: left and expenses for now and FIRE: {calc}'
     tr = t['tracker'].replace('\u202f', ' ').replace('\xa0', ' ')
     assert '100 €' in tr and '−1 500 €' in tr, f'saved = income − expenses (month +100, year −1 500): {tr}'
-    assert 'Week 2' in t['planner'] and '4.5h' in t['planner'] and '3 free days' in t['planner'], t['planner']
+    assert not pg.query_selector('.tile-planner'), 'Week Plan tile retired (Dec 2026): the week lives in Do it!'
     assert 'Plan <A>' in t['fire'] and not pg.query_selector('#stats-fire a'), t['fire']
     assert '5 sessions' in t['workout'] and '520 kcal' in t['workout'], t['workout']
     assert 'On <track>' in t['kals'] and '74,2 kg' in t['kals'] and '86,0 cm' in t['kals'] and '2.540 kcal' in t['kals'], t['kals']
@@ -1831,7 +1933,7 @@ def hub_renders_from_summaries_only(b):
     assert '4 rides' in t['bici'] and '57 squares' in t['bici'] and '3×3' in t['bici'] and 'Saône <b>banks</b>' in t['bici'], t['bici']
     assert not pg.query_selector('#stats-bici b'), 'Bici ride title must be escaped'
     foot = pg.evaluate("document.getElementById('footer-notes').textContent")
-    assert '7 docs' in foot and not pg.query_selector('.tile-docs'), f'Docs = a count on the Do it! tile, no tile of its own: {foot}'
+    assert 'doc' not in foot and not pg.query_selector('.tile-docs'), f'Docs: no count on the Do it! tile (Dec 2026), no tile of its own: {foot}'
     foot = pg.evaluate("document.getElementById('footer-tracker').textContent")
     assert foot.startswith('Last logged'), f'footer must come from the cloud save time: {foot!r}'
     assert not errs, errs
@@ -2060,6 +2162,28 @@ def hub_tracker_summary_without_year_income(b):
     ctx.close()
 
 @test
+def hub_doit_tile_next_activities(b):
+    P = periods_now(); worker = FakeWorker(); seed_hub(worker, P)
+    now = int(time.time() * 1000); H = 3600000
+    worker.cal = [{'id': 'o', 't': 'Old', 's': now - 3 * H, 'e': now - 2 * H}, {'id': 'w', 't': 'Walk <i>x</i>', 's': now - H // 6, 'e': now + H // 3},
+                  {'id': 'd', 't': 'Drums', 's': now + 2 * H, 'e': now + 3 * H}, {'id': 'b', 't': 'Bici', 's': now + 26 * H, 'e': now + 28 * H}]
+    ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'index.html')
+    rows = lambda: pg.evaluate("[...document.querySelectorAll('#footer-notes .dn-row')].map(r => [...r.children].map(c => c.textContent).join(' '))")
+    assert wait_until(pg, lambda: len(rows()) == 2), rows()
+    r = rows()
+    assert r[0].startswith('Now') and 'Walk <i>x</i>' in r[0] and 'Drums' in r[1] and not any('Bici' in x or 'Old' in x for x in r), r
+    assert not pg.query_selector('#footer-notes .dn-chip i'), 'activity titles must be escaped'
+    assert 'doc' not in pg.evaluate("document.getElementById('footer-notes').textContent")
+    assert 'doit-lcc' not in worker.keys('GET'), 'the tile still paints from the summary'
+    # Not configured: nothing shown, no error
+    w2 = FakeWorker(); seed_hub(w2, P); ctx2 = new_context(b, w2); pg2, errs2 = open_page(ctx2, 'index.html')
+    assert wait_until(pg2, lambda: w2.cal_q) and pg2.wait_for_timeout(300) is None
+    assert not pg2.query_selector('#footer-notes .dn-row'), 'no activities without a calendar'
+    assert not errs and not errs2, (errs, errs2)
+    ctx.close(); ctx2.close()
+
+@test
 def hub_falls_back_per_widget(b):
     P = periods_now(); worker = FakeWorker(); seed_hub(worker, P)
     del worker.meta['kalstrack']; worker.meta['weekplanner'] = {'savedAt': '2026-10-20T08:00:00Z'}   # saved before summaries existed
@@ -2068,9 +2192,8 @@ def hub_falls_back_per_widget(b):
     ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'index.html')
     assert wait_until(pg, lambda: '2.700 kcal' in stats_text(pg, 'kals')), stats_text(pg, 'kals')
-    assert worker.keys('GET') - {'water'} == {'kalstrack', 'weekplanner'}, worker.keys('GET')
-    assert '3h' in stats_text(pg, 'planner')
-    assert pg.evaluate("document.getElementById('footer-planner').textContent").startswith('Last logged'), 'planner footer must use the cloud save time'
+    pg.wait_for_timeout(300)
+    assert worker.keys('GET') - {'water'} == {'kalstrack'}, f'retired Week Plan must not be fetched: {worker.keys("GET")}'
     assert not errs, errs
     ctx.close()
 
@@ -2267,20 +2390,20 @@ def seed_ordered(worker, P, layout=None, layout_at='2026-10-20T08:00:00Z'):
 
 @test
 def hub_order_pins_and_more(b):
-    P = periods_now(); worker = FakeWorker(); seed_ordered(worker, P, {'pins': ['calc', 'notes', 'docs'], 'more': ['planner', 'strat']})   # 'docs': old layout
-    del worker.meta['weekplanner']['hub']                                   # More tile without summary
-    worker.store['weekplanner'] = json.dumps({'curWeek': 0, 'weekPlaces': [{'a': {'d': 0, 'dur': 7}}], 'acts': [], 'weekNotes': []})
+    P = periods_now(); worker = FakeWorker(); seed_ordered(worker, P, {'pins': ['calc', 'notes', 'docs', 'planner'], 'more': ['kals', 'strat']})   # 'docs', 'planner': retired ids in an old layout
+    del worker.meta['kalstrack']['hub']                                     # More tile without summary
+    worker.store['kalstrack'] = json.dumps({'v': 2, 'settings': {}, 'weeks': {}, 'hub': {'wk': '2026-10-12', 'v': 'wait', 'vt': 'Collecting data', 'mt': 2700}})
     ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'index.html')
-    expect = ['calc', 'notes', 'kals', 'tracker', 'workout', 'lukas', 'fire', 'bici']
+    expect = ['calc', 'notes', 'tracker', 'workout', 'lukas', 'fire', 'bici']
     assert wait_until(pg, lambda: pg.evaluate(ORDER_JS) == expect), f'order: {pg.evaluate(ORDER_JS)}'
     assert pg.evaluate("document.querySelector('#more-count').textContent") == '2'
     assert not pg.query_selector('#more-tiles .tile'), 'More must start collapsed'
-    assert 'weekplanner' not in worker.keys('GET'), 'collapsed More tile must not be fetched'
+    assert 'kalstrack' not in worker.keys('GET'), 'collapsed More tile must not be fetched'
     pg.click('#more-head')
-    assert wait_until(pg, lambda: '7h' in (pg.evaluate("document.getElementById('stats-planner')?.textContent") or '')), 'More tile not loaded on expand'
-    assert 'weekplanner' in worker.keys('GET')
-    assert pg.evaluate("[...document.querySelectorAll('#more-tiles .tile')].map(e => e.dataset.id)") == ['planner', 'strat']
+    assert wait_until(pg, lambda: '2.700 kcal' in (pg.evaluate("document.getElementById('stats-kals')?.textContent") or '')), 'More tile not loaded on expand'
+    assert 'kalstrack' in worker.keys('GET')
+    assert pg.evaluate("[...document.querySelectorAll('#more-tiles .tile')].map(e => e.dataset.id)") == ['kals', 'strat']
     assert pg.url.endswith('index.html'), 'More toggle must not navigate'
     assert not errs, errs
     ctx.close()

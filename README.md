@@ -21,7 +21,8 @@ and can be backed up manually to Google Drive.
 | LUKAS Flow | `lukas_analyzer.html` | `lukas-flow` | `portfolio_dashboard_data.json` | `lukas_flow_snapshot` |
 | Xpenses Calculator | `XPENSES_CALCULATOR.html` | `xpenses-calculator` | `xpenses_calculator_data.json` | `xpenses_calculator_v1` |
 | FIRE Sim | `FIRE_SIM.html` | `fire-sim` | `fire-sim-data.json` | `fire-sim-v1` |
-| Week Plan | `WEEK_PLANNER.html` | `weekplanner` | `weekplan_data.json` | `weekplan_acts`, `weekplan_week0`–`3`, `weekplan_notes`, `weekplan_curweek` |
+| Week Plan (no Hub tile since Dec 2026: page and data kept, the week now comes from Google Calendar in Do it!) | `WEEK_PLANNER.html` | `weekplanner` | `weekplan_data.json` | `weekplan_acts`, `weekplan_week0`–`3`, `weekplan_notes`, `weekplan_curweek` |
+| Week (section of Do it!, read-only view of the Google Calendar "Fire") | `notes.html` | — (reads `GET /cal`, never saves) | — | `firecal_v1` (last answer), `doit_view` (Post-its / Week, per device) |
 | FIRE Strategy | `FIRE_strat.html` | — (static) | — | — |
 | Docs (section of Do it! since Dec 2026; `docs.html` only redirects to `notes.html#docs`) | `notes.html` | `docs` | inside `doit_lcc_data.json` (`docs` field) | `docs_v1` |
 
@@ -36,8 +37,9 @@ and can be backed up manually to Google Drive.
 | `sync.js` | Cloudflare Worker client. Uploads are kept as `lifesync_pending_<key>` from the moment they are staged/sent until the Worker confirms them and pushed first on the next `get()` or when the browser goes back online, so offline edits are never overwritten by older cloud data. Saves whose content is unchanged since the last sync (ignoring `savedAt`/`exportedAt`/`updatedAt`) are skipped (`lifesync_synced_<key>` fingerprint), so opening a widget never uploads a stale copy. A banner warns when a widget's data passes 70% of the 5 MB limit, or if a save is refused as too large. | `LifeSync.cloud(key).get()` / `.put(obj)` (throw on error) / `.stage(obj)` (at edit time: keep as pending + local Hub summary), `LifeSync.onLeave(fn)` (pagehide / tab hidden), `LifeSync.localHub(key)`, `LifeSync.tryGet(key)` (null on error), `LifeSync.request(path, init)`, `LifeSync.debounce(fn, ms)`, `LifeSync.time()` |
 | `water.js` | Water pill in the Hub header + sheet (see CLAUDE.md). Mounts only where the page has `#water` (Hub); Kals loads it read-only for `normalize`/`merge`/`totalIn`/`goalIn`. | `LifeWater` (tests/console) |
 | `drive.js` | Google Drive manual backup (Google Identity Services). | `LifeDrive.create({ filename, status, busy, payload, apply, types }).save() / .load()` |
+| `firecal.js` | Google Calendar "Fire", read-only: `GET /cal` for this week + 3, last answer in `firecal_v1`, keyword colours, next activities, hours per keyword. Used by `notes.html` (Week) and `index.html` (Do it! tile). | `FireCal.load({ fresh })`, `.cached()`, `.weekWindow()`, `.colors(events)`, `.upcoming(events, now, n)`, `.hours(events, from, to)`, `.keyword(t)`, `.label(t)` |
 
-Load order in `<head>`: `pwa.js` → `sync-auth.js` → `sync.js` → `drive.js` (only if the widget has Drive buttons).
+Load order in `<head>`: `pwa.js` → `sync-auth.js` → `sync.js` → `drive.js` (only if the widget has Drive buttons) → `firecal.js` (only where the calendar is shown).
 
 ## Offline (`sw.js`)
 
@@ -51,6 +53,7 @@ Cloudflare Worker `widgets-sync` (`https://widgets-sync.estebandido80.workers.de
 - `GET /hub` → `{ <key>: { savedAt, hub } }` for every widget, in one small response (Hub tiles). Built from **KV metadata**: on each `POST /data/<key>` whose body has a top-level `hub` object, the Worker stores `{ savedAt, hub }` as metadata on the same put (no extra write). Metadata max 1 KB; bigger summaries, non-JSON bodies or bodies > 1 MB are saved with `savedAt` only. `list()` is eventually consistent (can lag a save by ~60 s).
 - `GET /price?ticker=XXX` → Yahoo Finance chart JSON, 5-min edge cache (used by LUKAS)
 - `GET /history?ticker=XXX` → `{ ticker, currency, d: [dates], c: [closes] }`: the same confirmed daily closes as `/ath` (full history, rounded to 4 decimals), cached 6 h per ticker per Paris day (LUKAS chart)
+- `GET /cal?start=<ms>&end=<ms>` → `{ v: 1, at, events: [{ id, t, s, e, d?, l? }] }`: timed events of the Google Calendar "Fire", read-only, through the Apps Script bridge `gas/fire-calendar.gs` (runs as the owner in his Google account). Edge-cached 5 min per range (Cache API, no KV writes); `&fresh=1` skips the cache (↻ in Do it!). 503 until the secrets `CAL_URL` (the script's …/exec URL) and `CAL_TOKEN` (the TOKEN written in the script) are set. Setup steps are at the top of `gas/fire-calendar.gs`; the token and calendar ID are only filled in the Apps Script editor, never in this repo.
 - `GET /ath?ticker=XXX` → `{ ticker, currency, ath, athDate, close, closeDate, first, n }`: all-time high of the daily closes over the full Yahoo history, confirmed closes only (today's bar dropped), never weekly/monthly bars; result cached 6 h per ticker per Paris day (used by LUKAS)
 - **Daily backups**: the first save of each day (Paris time) copies the previous value to `bak:<key>:<YYYY-MM-DD>`, kept 30 days. Read-only: `GET /backups/<key>` lists dates, `GET /backups/<key>/<date>` returns that copy.
 - Auth: header `X-Secret` must equal the Worker secret `SYNC_SECRET` (Settings → Variables and Secrets). **The secret is never committed.**
@@ -77,15 +80,14 @@ edits are flushed first (`LifeSync.flushPending()`).
 
 | Widget | `hub` fields |
 |---|---|
-| Do it! | `nToday`, `nWeek`, `today[]`, `week[]` = first and second post-it on screen (≤ 5 open items each, ≤ 40 chars, trimmed to fit), `tT`/`tW` = their titles (`tW` null = only one post-it) |
+| Do it! | `nToday`, `nWeek`, `today[]`, `week[]` = first and second post-it on screen (≤ 5 open items each, ≤ 40 chars, trimmed to fit), `tT`/`tW` = their titles (`tW` null = only one post-it). The tile's footer shows the next two activities of the calendar "Fire" (`GET /cal` via `lib/firecal.js`, not from `/hub`) |
 | Xpenser | `w`, `wT`, `m`, `mT`, `mInc`, `y`, `yT`, `yInc` (year income; tile shows Saved = income − expenses for month and year) |
 | Xpenses Calculator | `now`/`fire`: `{ leftover, net, income }` |
-| Week Plan | `week`, `hours`, `free` (weekdays with < 2 h) |
 | FIRE Sim | `total`, `fr`, `co` (live COP/EUR, ticked Colombian assets only), `scen` |
 | Workout | `m`, `mN`, `last`, `dur`, `best` |
 | Kals | `wk` (Monday of the latest check-in), `v`/`vt` (verdict code/label), `tw` (trend kg), `wa` (waist cm), `mt` (maintenance kcal) |
 | Bici | `n` (rides), `y`/`yN` (year, rides that year), `sq` (explored squares), `msq` (max square side), `last`/`lt` (last ride date/title), `fk` (farthest km from home) |
-| Docs | `n` (links, shown as "🗂 N docs" on the Do it! tile — Docs has no tile), `d`/`s` (Docs/Sheets), `la`/`lt` (last added date/title) |
+| Docs | `n` (links), `d`/`s` (Docs/Sheets), `la`/`lt` (last added date/title) — not shown in the Hub since Dec 2026 (Docs has no tile; the Do it! tile shows the next activities instead) |
 | LUKAS | `v`, `gl`, `glp` — only from fully priced renders; plus, once ATHs are known, the sell-rule zone: `z` (HIGH/DIP/BEAR/CRASH), `dd` (WPEA drawdown %), `cd` (close date), `cu` (cushion €), `mo` (monthly spend), `chk` (next check day; tile shows a 'Chequeo hoy' pill when it is today) — these change only with ATH/close, Livrets/AV or spend edits, which already save; after a price refresh saved only if the value moved ≥ €100 since this device's last save (`lukas_hub_last`) or that save is > 24 h old and something changed |
 
 ## External services
@@ -93,6 +95,7 @@ edits are flushed first (`LifeSync.flushPending()`).
 - Chart.js 4.4.x (cdnjs / jsDelivr) · Google Fonts
 - Leaflet 1.9.4 (cdnjs) + OpenStreetMap tiles (Bici map; tiles are not cached by `sw.js`)
 - Frankfurter API (ECB rates, COP/EUR) — no key
+- Google Apps Script web app `gas/fire-calendar.gs` (owner's account, read-only Calendar scope) — reached only by the Worker
 - Google Drive API (`drive.file` scope), OAuth client ID in `lib/drive.js` — public by design; only works from the authorized JavaScript origins set in Google Cloud Console
 
 ## Tests

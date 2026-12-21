@@ -182,4 +182,53 @@ await t('history: confirmed daily closes only, in date order, rounded', async ()
   globalThis.Date = RealDate;
 });
 
+// ── /cal: Google Calendar "Fire" through the Apps Script bridge ──
+const calEnv = () => { const m = makeEnv(); m.env.CAL_URL = 'https://script.google.com/macros/s/ABC/exec'; m.env.CAL_TOKEN = 'T0K'; return m; };
+const S0 = 1766358000000, S1 = S0 + 28 * 86400000;   // a Monday 00:00 Paris + 4 weeks
+
+await t('cal: forwards range + token, keeps timed events only, sorted, fields clipped', async () => {
+  const { env } = calEnv();
+  const ev = [
+    { id: 'b', t: 'Drums', s: S0 + 7200000, e: S0 + 9000000, d: 'x'.repeat(3000), l: 'Studio' },
+    { id: 'a', t: 'Bici Saône', s: S0 + 3600000, e: S0 + 7200000, extra: 1 },
+    { id: 'bad1', t: '', s: S0, e: S0 + 1 }, { id: 'bad2', t: 'No end', s: S0 }, { id: 'bad3', t: 'Backwards', s: S0 + 5, e: S0 },
+  ];
+  await withFetch(() => [200, JSON.stringify({ v: 1, events: ev })], async urls => {
+    const r = await call(env, 'GET', `/cal?start=${S0}&end=${S1}`);
+    assert.equal(r.status, 200);
+    const u = new URL(urls[0]);
+    assert.equal(u.origin + u.pathname, 'https://script.google.com/macros/s/ABC/exec');
+    assert.equal(u.searchParams.get('token'), 'T0K');
+    assert.equal(u.searchParams.get('start'), String(S0));
+    assert.equal(u.searchParams.get('end'), String(S1));
+    const out = JSON.parse(r.text);
+    assert.equal(out.v, 1);
+    assert.deepEqual(out.events.map(e => e.id), ['a', 'b']);
+    assert.equal(out.events[0].extra, undefined);
+    assert.equal(out.events[1].d.length, 2000);
+    assert.equal(out.events[1].l, 'Studio');
+    assert.ok(!r.text.includes('T0K'), 'token must never reach the browser');
+  });
+});
+
+await t('cal: not configured 503, bad range 400, needs the key, GET only', async () => {
+  const { env } = makeEnv();
+  assert.equal((await call(env, 'GET', `/cal?start=${S0}&end=${S1}`)).status, 503);
+  const c = calEnv().env;
+  assert.equal((await call(c, 'GET', `/cal?start=${S0}&end=${S0}`)).status, 400);
+  assert.equal((await call(c, 'GET', `/cal?start=abc&end=${S1}`)).status, 400);
+  assert.equal((await call(c, 'GET', `/cal?start=${S0}&end=${S0 + 50 * 86400000}`)).status, 400);
+  assert.equal((await call(c, 'GET', `/cal?start=${S0}&end=${S1}`, { key: null })).status, 401);
+  assert.equal((await call(c, 'POST', `/cal?start=${S0}&end=${S1}`, { body: '{}' })).status, 405);
+});
+
+await t('cal: script errors, HTML pages and upstream failures → 502', async () => {
+  const { env } = calEnv();
+  for (const [status, body] of [[200, '{"error":"unauthorized"}'], [200, '<html>Sign in</html>'], [500, 'boom'], [200, '{"v":1}']]) {
+    await withFetch(() => [status, body], async () => {
+      assert.equal((await call(env, 'GET', `/cal?start=${S0}&end=${S1}`)).status, 502, body);
+    });
+  }
+});
+
 process.exit(failed ? 1 : 0);

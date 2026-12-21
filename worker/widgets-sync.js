@@ -5,6 +5,8 @@
  * Requires (Settings → Variables and Secrets):
  *   SYNC_SECRET  (type: Secret)  — the sync key. Never commit it.
  *   WIDGET_DATA  (KV binding)    — already configured.
+ *   CAL_URL      (type: Secret)  — the Apps Script web app URL (…/exec) of gas/fire-calendar.gs
+ *   CAL_TOKEN    (type: Secret)  — the TOKEN written in that script. Never commit either.
  *
  * Routes:
  *   GET  /data/<key>          → stored JSON ('{}' if empty)
@@ -17,6 +19,9 @@
  *   GET  /backups/<key>       → { key, dates: ['YYYY-MM-DD', …] } newest first
  *   GET  /backups/<key>/<date>→ the backed-up JSON for that day
  *   GET  /hub                 → { <key>: { hub, savedAt } } for every widget (Hub tiles)
+ *   GET  /cal?start=MS&end=MS → { v: 1, at, events: [{ id, t, s, e, d?, l? }] } timed events of the
+ *                               Google Calendar "Fire" (read-only, via the Apps Script bridge),
+ *                               edge-cached 5 min; &fresh=1 skips the cache. 503 if not configured.
  *
  * Hub summaries: when a saved body is JSON with a top-level `hub` object, that
  * object and the body's `savedAt` (or server time) are stored as KV metadata on
@@ -140,6 +145,57 @@ async function athFor(ticker, build = athFromChart) {
   return out ? { status: 200, body: JSON.stringify(out) } : { status: 502, body: 'No daily closes' };
 }
 
+// ── Google Calendar "Fire" (read-only) via the Apps Script bridge (gas/fire-calendar.gs) ──
+const CAL_TTL = 300;                              // 5 min edge cache
+const CAL_MAX_SPAN = 43 * 86400000;               // at most ~6 weeks per request
+const clip = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : undefined);
+// Keep only well-formed timed events, newest shape only; unknown fields dropped
+function cleanCal(json) {
+  if (!json || typeof json !== 'object' || !Array.isArray(json.events)) return null;
+  const events = [];
+  for (const ev of json.events) {
+    if (!ev || typeof ev !== 'object') continue;
+    const s = Number(ev.s), e = Number(ev.e), t = clip(ev.t, 200);
+    if (!t || !isFinite(s) || !isFinite(e) || e <= s) continue;
+    const out = { id: clip(String(ev.id || ''), 200) || `${s}-${t}`, t, s, e };
+    const d = clip(ev.d, 2000), l = clip(ev.l, 300);
+    if (d) out.d = d;
+    if (l) out.l = l;
+    events.push(out);
+  }
+  events.sort((a, b) => a.s - b.s || a.e - b.e);
+  return events;
+}
+async function calendar(env, url) {
+  if (!env.CAL_URL || !env.CAL_TOKEN) return { status: 503, body: 'Calendar not configured' };
+  const start = Number(url.searchParams.get('start')), end = Number(url.searchParams.get('end'));
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start <= 0 || end <= start || end - start > CAL_MAX_SPAN) {
+    return { status: 400, body: 'Bad range' };
+  }
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request(`https://cal.cache/${start}/${end}`);
+  if (cache && url.searchParams.get('fresh') !== '1') {
+    const hit = await cache.match(cacheKey);
+    if (hit) return { status: 200, body: await hit.text() };
+  }
+  const target = new URL(env.CAL_URL);
+  target.searchParams.set('token', env.CAL_TOKEN);
+  target.searchParams.set('start', String(start));
+  target.searchParams.set('end', String(end));
+  let r, json = null;
+  try {
+    r = await fetch(target.toString(), { redirect: 'follow', headers: { 'Accept': 'application/json' } });
+    try { json = JSON.parse(await r.text()); } catch (_) {}      // Apps Script errors come back as an HTML page
+  } catch (e) { return { status: 502, body: 'Calendar unreachable' }; }
+  if (!r.ok || !json) return { status: 502, body: 'Calendar error ' + r.status };
+  if (json.error) return { status: 502, body: 'Calendar: ' + String(json.error).slice(0, 100) };
+  const events = cleanCal(json);
+  if (!events) return { status: 502, body: 'Calendar: bad answer' };
+  const body = JSON.stringify({ v: 1, at: Date.now(), events });
+  if (cache) await cache.put(cacheKey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${CAL_TTL}` } }));
+  return { status: 200, body };
+}
+
 function cors() {
   return {
     'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -200,6 +256,14 @@ export default {
         await cache.put(cacheKey, new Response(out.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ATH_TTL}` } }));
       }
       return new Response(out.body, { status: out.status, headers: { ...CORS, 'Content-Type': out.status === 200 ? 'application/json' : 'text/plain' } });
+    }
+
+    // ── Google Calendar "Fire" (Do it! week + Hub tile) ──
+    if (url.pathname === '/cal') {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS });
+      const out = await calendar(env, url);
+      return new Response(out.body, { status: out.status,
+        headers: { ...CORS, 'Content-Type': out.status === 200 ? 'application/json' : 'text/plain', 'Cache-Control': 'no-store' } });
     }
 
     // ── Hub summaries ──
