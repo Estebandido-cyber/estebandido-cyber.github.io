@@ -222,6 +222,22 @@ await t('cal: not configured 503, bad range 400, needs the key, GET only', async
   assert.equal((await call(c, 'POST', `/cal?start=${S0}&end=${S1}`, { body: '{}' })).status, 405);
 });
 
+await t('cal: a bad CAL_URL or a crash answers 502 with the reason (never an exception without CORS)', async () => {
+  for (const bad of ['"https://script.google.com/macros/s/ABC/exec"', 'T0K', 'http://script.google.com/x']) {
+    const { env } = calEnv(); env.CAL_URL = bad;
+    const r = await call(env, 'GET', `/cal?start=${S0}&end=${S1}`);
+    assert.equal(r.status, 502, bad); assert.ok(r.text.includes('CAL_URL is not a valid URL'), r.text);
+    assert.equal(r.origin, 'https://estebandido-cyber.github.io');
+  }
+  const { env } = calEnv(); env.CAL_URL = '  https://script.google.com/macros/s/ABC/exec \n';   // stray spaces are fine
+  await withFetch(() => [200, '{"v":1,"events":[]}'], async () => {
+    assert.equal((await call(env, 'GET', `/cal?start=${S0}&end=${S1}`)).status, 200);
+  });
+  const real = globalThis.fetch; globalThis.fetch = async () => { throw new Error('dns'); };
+  try { const r = await call(env, 'GET', `/cal?start=${S0}&end=${S1}`); assert.equal(r.status, 502); assert.ok(r.text.includes('unreachable'), r.text); }
+  finally { globalThis.fetch = real; }
+});
+
 await t('cal: script errors, HTML pages and upstream failures → 502', async () => {
   const { env } = calEnv();
   for (const [status, body, says] of [[200, '{"error":"unauthorized"}', 'Calendar: unauthorized'], [200, '<html>Sign in</html>', 'web page'],

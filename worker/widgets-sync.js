@@ -178,7 +178,11 @@ async function calendar(env, url) {
     const hit = await cache.match(cacheKey);
     if (hit) return { status: 200, body: await hit.text() };
   }
-  const target = new URL(env.CAL_URL);
+  let target;
+  try { target = new URL(String(env.CAL_URL).trim()); } catch (_) { target = null; }
+  if (!target || target.protocol !== 'https:') {
+    return { status: 502, body: 'Calendar: CAL_URL is not a valid URL (it must be the Web app URL, https://script.google.com/macros/s/…/exec, without quotes)' };
+  }
   target.searchParams.set('token', env.CAL_TOKEN);
   target.searchParams.set('start', String(start));
   target.searchParams.set('end', String(end));
@@ -262,7 +266,9 @@ export default {
     // ── Google Calendar "Fire" (Do it! week + Hub tile) ──
     if (url.pathname === '/cal') {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS });
-      const out = await calendar(env, url);
+      let out;
+      try { out = await calendar(env, url); }
+      catch (e) { out = { status: 502, body: 'Calendar: Worker error ' + String(e && e.message || e).slice(0, 120) }; }   // never crash: a crash has no CORS header
       return new Response(out.body, { status: out.status,
         headers: { ...CORS, 'Content-Type': out.status === 200 ? 'application/json' : 'text/plain', 'Cache-Control': 'no-store' } });
     }
