@@ -4,6 +4,7 @@
 <script src="lib/pwa.js"></script>
 <script src="lib/sync-auth.js"></script>
 <script src="lib/sync.js"></script>
+<script src="lib/water.js"></script>
 <script src="lib/drive.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -270,6 +271,18 @@ body.checkin #view-dash { display: none; }
       </div>
     </section>
 
+    <section class="card" style="margin-top: 12px" id="water-card">
+      <div class="card-head"><h2>Water</h2><span class="muted">average L/day per week · line = goal</span></div>
+      <div class="chart-box small"><canvas id="ch-water" role="img" aria-label="Average water per day per week against the goal, last 12 weeks"></canvas></div>
+      <div class="nums">
+        <div><div class="n" id="wa-month">—</div><div class="muted" id="wa-month-sub">L/day this month</div></div>
+        <div><div class="n" id="wa-logged">—</div><div class="muted" id="wa-logged-sub">days logged this month</div></div>
+        <div><div class="n" id="wa-train">—</div><div class="muted" id="wa-train-sub">L/day on training days</div></div>
+        <div><div class="n" id="wa-rest">—</div><div class="muted" id="wa-rest-sub">L/day on rest days</div></div>
+      </div>
+      <div class="tiny" style="margin-top: 6px">Logged in the Hub · today and days with nothing logged are left out · training = a Workout session that day · last 12 weeks</div>
+    </section>
+
     <section class="card report" style="margin-top: 12px">
       <div class="card-head"><h2 id="r-title">Report</h2><span class="muted">from your weekly check-ins</span></div>
       <ul id="r-list"></ul>
@@ -334,6 +347,7 @@ body.checkin #view-dash { display: none; }
   </section>
 
   <div class="auto-line" id="ci-auto"></div>
+  <div class="auto-line" id="ci-water" style="margin-top: 8px"></div>
   <div class="preview" id="ci-preview"></div>
 
   <div class="actions">
@@ -367,6 +381,7 @@ const DEFAULT_SETTINGS = { defLo: 200, defHi: 300, protKg: 1.6, sleepH: 7, abvB:
 
 let state = { v: 2, settings: { ...DEFAULT_SETTINGS }, weeks: {} };
 let workoutSessions = [];
+let waterState = null;   // Water (Hub) data, read-only: LifeWater.normalize/merge shape
 let rangeWeeks = 13;
 
 // ════════════════════════════════════════════════════════════════════
@@ -432,6 +447,31 @@ function workoutWeek(sessions, mon) {
   const ss = sessions.filter(s => s && s.d >= mon && s.d <= sun);
   return { n: ss.length, pu: ss.reduce((a, s) => a + (s.pu || 0), 0), dom: ss.reduce((a, s) => a + (s.dom || 0), 0),
            dip: ss.reduce((a, s) => a + (s.dip || 0), 0), sq: ss.reduce((a, s) => a + (s.sq || 0), 0) };
+}
+
+// Water, read-only from the Hub's water key. ws = LifeWater state, today = water day key (04:00 cut).
+// Averages = mean L/day over logged days (total > 0) before today; goal = mean goal of those days.
+function waterAvg(ws, keys, today) {
+  const ks = keys.filter(k => k < today && LifeWater.totalIn(ws, k) > 0);
+  return { ml: ks.length ? mean(ks.map(k => LifeWater.totalIn(ws, k))) : null, days: ks.length,
+           goal: ks.length ? mean(ks.map(k => LifeWater.goalIn(ws, k))) : null };
+}
+const dayRange = (from, to) => { const out = []; for (let k = from; k <= to; k = addDays(k, 1)) out.push(k); return out; };
+function waterStats(ws, sessions, today) {
+  const mon0 = mondayOf(parseISO(today));
+  const weeks = [];
+  for (let i = 11; i >= 0; i--) { const m = addDays(mon0, -7 * i); weeks.push({ mon: m, ...waterAvg(ws, dayRange(m, addDays(m, 6)), today) }); }
+  const m1 = today.slice(0, 8) + '01', d1 = parseISO(m1), pm1 = iso(new Date(d1.getFullYear(), d1.getMonth() - 1, 1, 12));
+  const month = waterAvg(ws, dayRange(m1, today), today), prev = waterAvg(ws, dayRange(pm1, addDays(m1, -1)), today);
+  const train = new Set(sessions.map(s => s.d)), win = dayRange(weeks[0].mon, today);
+  return { weeks, month, prev, elapsed: dayNum(today) - dayNum(m1),
+           train: waterAvg(ws, win.filter(k => train.has(k)), today), rest: waterAvg(ws, win.filter(k => !train.has(k)), today),
+           any: Object.keys(ws.days).some(k => LifeWater.totalIn(ws, k) > 0) };
+}
+// One check-in week: days before today in [mon, mon+6]
+function waterWeek(ws, mon, today) {
+  const ks = dayRange(mon, addDays(mon, 6)).filter(k => k < today), a = waterAvg(ws, ks, today);
+  return { ...a, of: ks.length, hit: ks.filter(k => { const t = LifeWater.totalIn(ws, k); return t > 0 && t >= LifeWater.goalIn(ws, k); }).length };
 }
 
 // Reps per session over [from, to] (inclusive dates)
@@ -656,6 +696,16 @@ async function loadWorkout() {
   renderAll();
 }
 
+// Water: read-only, the Hub's cloud data merged with this device's copy (never written from here)
+async function loadWater() {
+  if (typeof LifeWater === 'undefined') return;
+  let ws = null;
+  try { ws = LifeWater.normalize(JSON.parse(localStorage.getItem('water_v1'))); } catch (_) { ws = LifeWater.normalize(null); }
+  try { const res = await LifeSync.request('/data/water'); ws = LifeWater.merge(ws, LifeWater.normalize(await res.json())); } catch (_) {}
+  waterState = ws;
+  renderAll();
+}
+
 // ════════════════════════════════════════════════════════════════════
 //  GOOGLE DRIVE BACKUP — shared logic in lib/drive.js
 // ════════════════════════════════════════════════════════════════════
@@ -832,11 +882,36 @@ function renderDash() {
   });
   document.getElementById('s-reps').innerHTML = rows;
   document.getElementById('s-note').textContent = workoutSessions.length ? 'Read automatically from the Workout widget' : 'No Workout data found yet';
+  renderWater(B, A, T);
 
   // Report
   const month = parseISO(c.latest.sun).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
   document.getElementById('r-title').textContent = 'Report · ' + (rangeWeeks === 13 ? 'last 3 months' : rangeWeeks === 26 ? 'last 6 months' : 'last year') + ' · up to ' + month;
   document.getElementById('r-list').innerHTML = insights(W, set).map(t => `<li>${t}</li>`).join('');
+}
+
+const fmtL = ml => fmt1(ml / 1000) + ' L';
+function renderWater(B, A, T) {
+  const card = document.getElementById('water-card');
+  const st = waterState && typeof LifeWater !== 'undefined' ? waterStats(waterState, workoutSessions, LifeWater.dayKey()) : null;
+  card.style.display = st && st.any ? '' : 'none';
+  if (!st || !st.any) return;
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const W = st.weeks, L = ml => ml === null ? null : Math.round(ml / 10) / 100;
+  chart('ch-water', { type: 'bar', data: { labels: W.map(w => shortDate(w.mon)), datasets: [
+    { ...refLine(W.map(w => L(w.goal)), T, 'Goal'), order: 1 },
+    { label: 'L/day', data: W.map(w => L(w.ml)), backgroundColor: W.map(w => w.ml !== null && w.ml < w.goal ? A : B), borderRadius: 3, order: 2 },
+  ] }, options: { scales: { y: { beginAtZero: true } } } });
+  const m = st.month, p = st.prev;
+  document.getElementById('wa-month').textContent = m.ml !== null ? fmtL(m.ml) : '—';
+  const pm = parseISO(LifeWater.dayKey().slice(0, 8) + '01'); pm.setMonth(pm.getMonth() - 1);
+  document.getElementById('wa-month-sub').textContent = 'L/day this month' + (m.ml !== null && p.ml !== null ? ` · ${signed((m.ml - p.ml) / 1000)} vs ${MON[pm.getMonth()]}` : '');
+  document.getElementById('wa-logged').textContent = st.elapsed ? Math.round(m.days / st.elapsed * 100) + ' %' : '—';
+  document.getElementById('wa-logged-sub').textContent = st.elapsed ? `${m.days} of ${st.elapsed} days this month` : 'days logged this month';
+  document.getElementById('wa-train').textContent = st.train.ml !== null ? fmtL(st.train.ml) : '—';
+  document.getElementById('wa-train-sub').textContent = `L/day on training days · ${st.train.days} d`;
+  document.getElementById('wa-rest').textContent = st.rest.ml !== null ? fmtL(st.rest.ml) : '—';
+  document.getElementById('wa-rest-sub').textContent = `L/day on rest days · ${st.rest.days} d`;
 }
 
 function fillSettings(set) {
@@ -955,6 +1030,16 @@ function renderCheckin() {
   document.getElementById('ci-auto').innerHTML = wo.n
     ? `From Workout: <b>${wo.n} session${wo.n > 1 ? 's' : ''}</b> · ${fmtInt(wo.pu / wo.n)} push-ups and ${fmtInt(wo.dom / wo.n)} dominadas per session`
     : 'From Workout: no sessions logged this week';
+  // Water line (read-only, from the Hub)
+  const wl = document.getElementById('ci-water');
+  const wst = waterState && typeof LifeWater !== 'undefined' ? waterState : null;
+  wl.style.display = wst && Object.keys(wst.days).length ? '' : 'none';
+  if (wst) {
+    const ww = waterWeek(wst, ciMon, LifeWater.dayKey());
+    wl.innerHTML = !ww.of ? 'From Water: the week has just started'
+      : !ww.days ? 'From Water: nothing logged this week'
+      : `From Water: <b>${fmtL(ww.ml)}/day</b> · ${ww.days} of ${ww.of} days logged · goal reached ${ww.hit} / ${ww.of}`;
+  }
   // Preview, computed as if this check-in were saved
   const trial = { ...state, weeks: { ...state.weeks } };
   if (entryHasData(e)) trial.weeks[ciMon] = e; else delete trial.weeks[ciMon];
@@ -1013,6 +1098,7 @@ loadLocal();
 renderDash();
 cloudLoad();
 loadWorkout();
+loadWater();
 </script>
 </body>
 </html>

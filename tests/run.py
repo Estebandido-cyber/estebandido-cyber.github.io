@@ -31,7 +31,7 @@ JSONH = {**CORS, 'Content-Type': 'application/json'}
 # Pages whose save function is not global (script wrapped in an IIFE): trigger via the UI
 SAVE_BY_CLICK = {'WEEK_PLANNER.html': '#clearbtn'}
 # Read-only access to another widget's cloud data (GET only, never POST)
-CROSS_READS = {'kals_track.html': {'workout'}, 'notes.html': {'docs'}}   # notes.html also owns 'docs' (Docs section), saved only on Docs edits
+CROSS_READS = {'kals_track.html': {'workout', 'water'}, 'notes.html': {'docs'}}   # notes.html also owns 'docs' (Docs section), saved only on Docs edits
 DRIVE_STATUS_IDS = ['drive-status-bar', 'drive-status', 'statusText']
 
 
@@ -2531,6 +2531,42 @@ def hub_water_merges_devices(b):
     assert wait_until(pg, lambda: pg.evaluate("k => LifeWater.total(k)", today) == 750)
     pg.wait_for_timeout(2500)
     assert 'water' not in worker.keys('POST'), 'opening the Hub without taps must not write water'
+    assert not errs, errs
+    ctx.close()
+
+@test
+def kals_water_section(b):
+    from datetime import date, timedelta
+    T = water_today(); t = date.fromisoformat(T)
+    k = lambda n: (t - timedelta(days=n)).isoformat()
+    ml = {k(0): 5000, k(1): 3000, k(2): 2000, k(20): 1000}             # today must never count
+    mon20 = (t - timedelta(days=20 + (t - timedelta(days=20)).weekday())).isoformat()
+    worker = FakeWorker()
+    worker.store['kalstrack'] = json.dumps({'v': 2, 'settings': {}, 'weeks': {mon20: {'w': {mon20: 75}, 'kcal': 2200}}})
+    worker.store['workout'] = json.dumps({'sessions': [{'d': k(1), 'pu': 10}]})
+    worker.store['water'] = json.dumps({'v': 1, 'goal': 3000, 'gt': 0, 'days': {d: {'c': {'aaa': [v, 1]}} for d, v in ml.items()}})
+    ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'kals_track.html')
+    ev = pg.evaluate
+    assert wait_until(pg, lambda: ev("waterState !== null && document.getElementById('wa-train').textContent !== '—'")), 'water section not rendered'
+    st = ev("waterStats(waterState, workoutSessions, LifeWater.dayKey())")
+    assert len(st['weeks']) == 12 and st['weeks'][-1]['mon'] == (t - timedelta(days=t.weekday())).isoformat(), st['weeks'][-1]
+    assert st['train'] == {'ml': 3000, 'days': 1, 'goal': 3000}, st['train']
+    assert st['rest']['ml'] == 1500 and st['rest']['days'] == 2, st['rest']
+    m1 = t.replace(day=1)
+    inm = [v for d, v in ml.items() if m1.isoformat() <= d < T]
+    assert st['month']['days'] == len(inm) and st['elapsed'] == (t - m1).days, st['month']
+    assert st['month']['ml'] == (sum(inm) / len(inm) if inm else None), st['month']
+    wk = [st['weeks'][i] for i in range(12) if st['weeks'][i]['days']]
+    assert sum(w['days'] for w in wk) == 3, 'today and empty days are left out'
+    assert ev("document.getElementById('wa-train').textContent") == '3,0 L'
+    # check-in line for the week of k(20): read-only, 1 of 7 days, 1,0 L, goal not reached
+    pg.click('#btn-edit-last')
+    assert wait_until(pg, lambda: 'From Water' in ev("document.getElementById('ci-water').textContent"))
+    line = ev("document.getElementById('ci-water').textContent")
+    assert line == 'From Water: 1,0 L/day · 1 of 7 days logged · goal reached 0 / 7', line
+    pg.wait_for_timeout(500)
+    assert 'water' not in worker.keys('POST'), 'Kals must never write water'
     assert not errs, errs
     ctx.close()
 
