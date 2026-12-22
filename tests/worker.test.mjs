@@ -149,7 +149,7 @@ await t('ath: never uses weekly/monthly bars (falls back to period1/period2 dail
   await withFetch(u => u.includes('range=max') ? [200, chart([['2025-01-06', 9]], { dataGranularity: '1mo' })]
                                                 : [200, chart([['2025-01-06', 8], ['2025-01-07', 8.2]])], async urls => {
     const out = JSON.parse((await call(env, 'GET', '/ath?ticker=AAPL')).text);
-    assert.equal(urls.length, 2);
+    assert.equal(urls.filter(u => u.includes('interval=1d')).length, 2);
     assert.ok(urls[1].includes('interval=1d&period1=0&period2='), urls[1]);
     assert.equal(out.ath, 8.2);
   });
@@ -175,10 +175,39 @@ await t('history: confirmed daily closes only, in date order, rounded', async ()
   await withFetch(() => [200, chart(rows)], async () => {
     const r = await call(env, 'GET', '/history?ticker=WPEA.PA');
     assert.equal(r.status, 200);
-    assert.deepEqual(JSON.parse(r.text), { ticker: 'WPEA.PA', currency: 'EUR', d: ['2024-01-02', '2024-01-04', '2026-12-02'], c: [5.1235, 5.2, 6.6] });
+    assert.deepEqual(JSON.parse(r.text), { ticker: 'WPEA.PA', currency: 'EUR', d: ['2024-01-02', '2024-01-04', '2026-12-02'], c: [5.1235, 5.2, 6.6], partial: false });
   });
   assert.equal((await call(env, 'GET', '/history?ticker=%3Cx%3E')).status, 400);
   assert.equal((await call(env, 'GET', '/history?ticker=WPEA.PA', { key: null })).status, 401);
+  globalThis.Date = RealDate;
+});
+
+await t('history/ath: empty recent daily bars filled from hourly bars; estimates never reach zone or ATH', async () => {
+  const daily = chart([['2026-12-16', 6.8], ['2026-12-17', 7], ['2026-12-18', null], ['2026-12-21', null], ['2026-12-22', 7.3]]);
+  const hours = (rows, meta) => JSON.stringify({ chart: { result: [{ meta: { currency: 'EUR', gmtoffset: 3600, previousClose: 7.15, ...meta },
+    timestamp: rows.map(r => bar(r[0]) + r[1] * 3600), indicators: { quote: [{ close: rows.map(r => r[2]) }] } }] } });
+  const rows = [['2026-12-17', 8, 6.99], ['2026-12-18', 0, 7.0], ['2026-12-18', 8, 7.4], ['2026-12-21', 0, 7.1], ['2026-12-21', 8, 7.16], ['2026-12-22', 0, 7.3]];
+  const get = async (path, hourly) => {
+    let out;
+    await withFetch(u => u.includes('interval=1h') ? hourly : [200, daily], async () => {
+      out = JSON.parse((await call(makeEnv().env, 'GET', path + '?ticker=WPEA.PA')).text); });
+    return out;
+  };
+  setDay('2026-12-22');
+  const open = [200, hours(rows, { regularMarketTime: bar('2026-12-22') })];
+  let h = await get('/history', open);
+  assert.deepEqual([h.d, h.c, h.partial], [['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21'], [6.8, 7, 7.4, 7.15], true]);
+  let a = await get('/ath', open);
+  assert.deepEqual([a.ath, a.athDate, a.close, a.closeDate], [7.15, '2026-12-21', 7.15, '2026-12-21'], 'official previous close counts, the 7.4 estimate does not');
+  // Before today's session previousClose belongs to an older day: not used
+  const before = [200, hours(rows.slice(0, 5), { regularMarketTime: bar('2026-12-21') })];
+  h = await get('/history', before);
+  assert.equal(h.c[3], 7.16);
+  a = await get('/ath', before);
+  assert.deepEqual([a.close, a.closeDate], [7, '2026-12-17']);
+  // Hourly chart down: what the daily one has, flagged partial
+  h = await get('/history', [500, 'boom']);
+  assert.deepEqual([h.d, h.partial], [['2026-12-16', '2026-12-17'], true]);
   globalThis.Date = RealDate;
 });
 

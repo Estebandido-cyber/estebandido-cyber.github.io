@@ -2365,6 +2365,11 @@ def lukas_chart_returns_net_of_flows_and_history(b):
     e = ev("PF_HIST[PF_HIST.length - 1]")
     assert e[:4] == [today, 10500, 10000, {'WPEA.PA': [100, 6.5]}], e
     assert wait_until(pg, lambda: ((worker.posted('lukas-flow') or {}).get('pf_hist') or [[None]])[-1][0] == today, 6), worker.posted('lukas-flow')
+    # Cached per day only once complete: a partial history is asked for again the same day
+    for partial, closes in ((True, [10, 11, 13]), (False, [10, 11, 14]), (False, [10, 11, 15])):
+        worker.hist['WPEA.PA'].update(c=closes, partial=partial)
+        ev("() => fetchHistory()")
+    assert ev("WPEA_HIST.c[2]") == 14, ev("WPEA_HIST")
     # Merge across devices: union by date, the newer write of a day wins
     ev("() => { PF_HIST = [['2026-12-01', 1, 1, {}, 50], ['2026-12-02', 2, 2, {}, 10]];"
        " mergePfHist([['2026-12-01', 9, 9, {}, 40], ['2026-12-02', 8, 8, {}, 60], ['2026-12-03', 7, 7, {}, 5], ['bad']]); }")

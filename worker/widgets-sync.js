@@ -15,7 +15,8 @@
  *   GET  /ath?ticker=XXX      → { ticker, currency, ath, athDate, close, closeDate, first, n }
  *                               all-time high of the daily CLOSES over the full history,
  *                               confirmed closes only (today's bar is never used)
- *   GET  /history?ticker=XXX  → { ticker, currency, d: [dates], c: [closes] } same confirmed daily closes (LUKAS chart)
+ *   GET  /history?ticker=XXX  → { ticker, currency, d: [dates], c: [closes], partial } same confirmed daily closes (LUKAS chart);
+ *                               days Yahoo left empty are filled from its hourly bars (partial = true while any is)
  *   GET  /backups/<key>       → { key, dates: ['YYYY-MM-DD', …] } newest first
  *   GET  /backups/<key>/<date>→ the backed-up JSON for that day
  *   GET  /hub                 → { <key>: { hub, savedAt } } for every widget (Hub tiles)
@@ -92,6 +93,7 @@ async function backupBeforeWrite(kv, key) {
 // intraday quote or an after-close market-maker estimate can never become the ATH.
 // Yahoo's `close` is split-adjusted, not dividend-adjusted.
 const ATH_TTL = 6 * 3600;
+const ATH_TTL_PARTIAL = 1800;                     // some recent daily bar is still missing upstream: ask again soon
 function yahooChart(ticker, query) {
   return fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?${query}`, {
     headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' },
@@ -118,20 +120,50 @@ function confirmedCloses(json, nowMs = Date.now()) {
   }
   return d.length ? { currency: meta.currency || null, d, c } : null;
 }
-function athFromChart(json, ticker, nowMs = Date.now()) {
-  const s = confirmedCloses(json, nowMs);
-  if (!s) return null;
+// Yahoo sometimes leaves recent daily bars empty (close null) or out for days (Euronext, 18 and 21 Dec 2026).
+// True when a bar of the last 30 days is empty or the last weekday before today has no close.
+function hasRecentGap(json, s, nowMs = Date.now()) {
+  const res = json.chart.result[0], off = Number(res.meta && res.meta.gmtoffset) || 0;
+  const iso = ms => new Date(ms + off * 1000).toISOString().slice(0, 10);
+  const have = new Set(s.d), today = iso(nowMs), since = iso(nowMs - 30 * 86400000);
+  let back = 1;
+  while ([0, 6].includes(new Date(nowMs + off * 1000 - back * 86400000).getUTCDay())) back++;
+  return s.d[s.d.length - 1] < iso(nowMs - back * 86400000)
+    || (res.timestamp || []).some(t => { const d = iso(t * 1000); return d >= since && d < today && !have.has(d); });
+}
+// Fills the missing days from the hourly chart:
+//   - the last session, once today's has started: meta.previousClose = the official close
+//   - any other day: its last hourly price = an estimate (no closing auction, ~0,1 % off), listed in `est`
+// Days without hourly bars (holidays) stay out. partial = something is estimated or the hourly chart failed.
+function fillGaps(s, hourly, nowMs = Date.now()) {
+  const h = confirmedCloses(hourly, nowMs);                      // last hourly price of each day before today
+  if (!h) return { ...s, est: [], partial: true };
+  const meta = hourly.chart.result[0].meta || {}, off = Number(meta.gmtoffset) || 0;
+  const day = sec => new Date((sec + off) * 1000).toISOString().slice(0, 10);
+  const started = day(Number(meta.regularMarketTime) || 0) === day(Math.floor(nowMs / 1000));
+  const byDay = new Map(s.d.map((d, i) => [d, s.c[i]])), est = [];
+  h.d.forEach((d, i) => {
+    if (byDay.has(d) || d < s.d[0]) return;
+    if (started && i === h.d.length - 1 && meta.previousClose > 0) byDay.set(d, meta.previousClose);
+    else { byDay.set(d, h.c[i]); est.push(d); }
+  });
+  const d = [...byDay.keys()].sort();
+  return { currency: s.currency, d, c: d.map(x => byDay.get(x)), est, partial: est.length > 0 };
+}
+// Official closes only: an estimate must never set the zone or the ATH
+function athFromSeries(all, ticker) {
+  const est = new Set(all.est || []), idx = all.d.map((_, i) => i).filter(i => !est.has(all.d[i]));
+  const s = { currency: all.currency, d: idx.map(i => all.d[i]), c: idx.map(i => all.c[i]) };
   let ath = -Infinity, athDate = null;
   s.c.forEach((v, i) => { if (v > ath) { ath = v; athDate = s.d[i]; } });
   const n = s.d.length;
   return { ticker, currency: s.currency, ath, athDate, close: s.c[n - 1], closeDate: s.d[n - 1], first: s.d[0], n };
 }
 // Full series for LUKAS's chart: { ticker, currency, d: ['YYYY-MM-DD'…], c: [close…] }, closes rounded to 4 decimals
-function historyFromChart(json, ticker, nowMs = Date.now()) {
-  const s = confirmedCloses(json, nowMs);
-  return s ? { ticker, currency: s.currency, d: s.d, c: s.c.map(v => Math.round(v * 1e4) / 1e4) } : null;
+function historyFromSeries(s, ticker) {
+  return { ticker, currency: s.currency, d: s.d, c: s.c.map(v => Math.round(v * 1e4) / 1e4), partial: !!s.partial };
 }
-async function athFor(ticker, build = athFromChart) {
+async function athFor(ticker, build = athFromSeries) {
   let r = await yahooChart(ticker, 'interval=1d&range=max');
   let json = r.ok ? await r.json() : null;
   const gran = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta && json.chart.result[0].meta.dataGranularity;
@@ -141,8 +173,14 @@ async function athFor(ticker, build = athFromChart) {
     json = r.ok ? await r.json() : null;
   }
   if (!json) return { status: r.status === 404 ? 404 : 502, body: 'Upstream ' + r.status };
-  const out = build(json, ticker);
-  return out ? { status: 200, body: JSON.stringify(out) } : { status: 502, body: 'No daily closes' };
+  let s = confirmedCloses(json);
+  if (!s) return { status: 502, body: 'No daily closes' };
+  if (hasRecentGap(json, s)) {
+    let hourly = null;
+    try { const h = await yahooChart(ticker, 'interval=1h&range=1mo'); hourly = h.ok ? await h.json() : null; } catch {}
+    s = fillGaps(s, hourly);
+  }
+  return { status: 200, body: JSON.stringify(build(s, ticker)), partial: !!s.partial };
 }
 
 // ── Google Calendar "Fire" (read-only) via the Apps Script bridge (gas/fire-calendar.gs) ──
@@ -252,13 +290,13 @@ export default {
       if (!TICKER_RE.test(ticker)) return new Response('Bad ticker', { status: 400, headers: CORS });
       const kind = url.pathname.slice(1);
       const cache = typeof caches !== 'undefined' ? caches.default : null;
-      const cacheKey = new Request(`https://${kind}.cache/${encodeURIComponent(ticker)}/${today()}`);   // a new day always recomputes
+      const cacheKey = new Request(`https://${kind}-v2.cache/${encodeURIComponent(ticker)}/${today()}`);   // a new day always recomputes
       const hit = cache && await cache.match(cacheKey);
       if (hit) return new Response(await hit.text(), { headers: { ...CORS, 'Content-Type': 'application/json' } });
       let out;
-      try { out = await athFor(ticker, kind === 'ath' ? athFromChart : historyFromChart); } catch (e) { out = { status: 502, body: 'Upstream error' }; }
+      try { out = await athFor(ticker, kind === 'ath' ? athFromSeries : historyFromSeries); } catch (e) { out = { status: 502, body: 'Upstream error' }; }
       if (out.status === 200 && cache) {
-        await cache.put(cacheKey, new Response(out.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ATH_TTL}` } }));
+        await cache.put(cacheKey, new Response(out.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${out.partial ? ATH_TTL_PARTIAL : ATH_TTL}` } }));
       }
       return new Response(out.body, { status: out.status, headers: { ...CORS, 'Content-Type': out.status === 200 ? 'application/json' : 'text/plain' } });
     }

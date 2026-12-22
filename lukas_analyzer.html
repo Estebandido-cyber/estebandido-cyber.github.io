@@ -896,7 +896,7 @@ async function fetchAllPrices() {
   }
   render();
   maybeHubSave();
-  if (athFetchedAt && Date.now() - athFetchedAt > ATH_REFRESH_MS) fetchAth();
+  if (athFetchedAt && Date.now() - athFetchedAt > ATH_REFRESH_MS) { fetchAth(); fetchHistory(); }
 }
 
 function setStatus(s,t) {
@@ -1489,12 +1489,12 @@ function athChartData(hist, pf, from = '') {
 }
 async function fetchHistory() {
   const today = parisToday();
-  if (!WPEA_HIST || WPEA_HIST.day !== today) {
+  if (!WPEA_HIST || WPEA_HIST.day !== today || WPEA_HIST.partial !== false) {   // partial: a recent close is missing upstream, ask again
     try {
       const res = await LifeSync.request(`/history?ticker=${encodeURIComponent(ATH_MAIN)}`, { headers: { 'Accept': 'application/json' } });
       const j = res.ok ? await res.json() : null;
       if (j && Array.isArray(j.d) && Array.isArray(j.c) && j.d.length && j.d.length === j.c.length) {
-        WPEA_HIST = { day: today, d: j.d, c: j.c };
+        WPEA_HIST = { day: today, d: j.d, c: j.c, partial: j.partial };
         try { localStorage.setItem('lukas_hist_wpea', JSON.stringify(WPEA_HIST)); } catch {}
       }
     } catch {}
