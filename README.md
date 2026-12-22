@@ -22,7 +22,7 @@ and can be backed up manually to Google Drive.
 | Xpenses Calculator | `XPENSES_CALCULATOR.html` | `xpenses-calculator` | `xpenses_calculator_data.json` | `xpenses_calculator_v1` |
 | FIRE Sim | `FIRE_SIM.html` | `fire-sim` | `fire-sim-data.json` | `fire-sim-v1` |
 | Week Plan (no Hub tile since Dec 2026: page and data kept, the week now comes from Google Calendar in Do it!) | `WEEK_PLANNER.html` | `weekplanner` | `weekplan_data.json` | `weekplan_acts`, `weekplan_week0`–`3`, `weekplan_notes`, `weekplan_curweek` |
-| Week (section of Do it!, read-only view of the Google Calendar "Fire") | `notes.html` | — (reads `GET /cal`, never saves) | — | `firecal_v1` (last answer), `doit_view` (Post-its / Week, per device) |
+| Week (section of Do it!, read-only view of the Google Calendar "Fire") | `notes.html` | — (reads `GET /cal`, never saves) | — | `firecal_v1` (last answer) |
 | FIRE Strategy | `FIRE_strat.html` | — (static) | — | — |
 | Docs (section of Do it! since Dec 2026; `docs.html` only redirects to `notes.html#docs`) | `notes.html` | `docs` | inside `doit_lcc_data.json` (`docs` field) | `docs_v1` |
 

@@ -1101,9 +1101,13 @@ def bici_photo_rules(b):
 import datetime
 @test
 def docs_rules(b):
-    # Docs live in Do it! (notes.html, section #docs) since Dec 2026, still in cloud key 'docs'
+    # Docs live in Do it! (notes.html, Docs tab) since Dec 2026, still in cloud key 'docs'
     worker = FakeWorker(); ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'notes.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
+    assert pg.is_hidden('#docs') and pg.is_visible('#postits-area') and pg.is_visible('#week'), 'Board tab first: post-its, week, notes'
+    assert not pg.query_selector('#docs-jump'), 'no Docs button next to GD Save/Load: Docs is a tab'
+    pg.click('#tab-docs')
+    assert pg.is_visible('#docs') and pg.is_hidden('#postits-area') and pg.is_hidden('#week') and pg.is_hidden('.editor-area'), 'Docs tab = links only'
     def add(url, title='', typ=None, note=''):
         pg.click('#docs-add'); pg.fill('#docs-url', url); pg.fill('#docs-title', title); pg.fill('#docs-note', note)
         if typ: pg.click(f'#docs-types [data-type="{typ}"]')
@@ -1146,6 +1150,7 @@ def docs_drive_backup_and_redirect(b):
     files = [{'id': 'a1', 'title': 'PEA <b>plan</b>', 'url': 'https://claude.ai/x', 'type': 'doc', 'note': '', 'added': '2026-12-01'}]
     ctx.add_init_script("localStorage.setItem('docs_v1', %s);" % json.dumps(json.dumps({'v': 1, 'files': files})))
     pg, errs = open_page(ctx, 'notes.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(300)
+    pg.click('#tab-docs')
     assert pg.evaluate("document.querySelectorAll('.file').length") == 1, 'local Docs not shown'
     pg.evaluate('gdriveSave()'); assert wait_until(pg, lambda: drive.files, 4), 'no Drive file'
     fid, f = next(iter(drive.files.items()))
@@ -1163,12 +1168,12 @@ def docs_drive_backup_and_redirect(b):
     assert wait_until(pg, lambda: (worker.posted('docs') or {}).get('files') == [], 6), 'delete not synced'
     assert not errs, errs
     ctx.close()
-    # docs.html (old links, shortcuts) lands on the Docs section of Do it!
+    # docs.html (old links, shortcuts) lands on the Docs tab of Do it!; Board is the default again on the next plain open
     with Server() as srv:
         ctx = new_context(b, FakeWorker()); pg, errs = open_page(ctx, srv.base + 'docs.html')
         assert wait_until(pg, lambda: pg.url.endswith('notes.html#docs')), pg.url
-        # scrolled towards Docs: at the top, or as far as the page goes when it is short
-        assert wait_until(pg, lambda: pg.evaluate("scrollY > 0 && document.getElementById('docs').getBoundingClientRect().top < innerHeight - 150")), 'not scrolled to Docs'
+        assert wait_until(pg, lambda: pg.is_visible('#docs') and pg.is_hidden('#postits-area')), 'docs.html must open the Docs tab'
+        pg.click('#tab-main'); assert pg.is_visible('#postits-area') and pg.url.endswith('notes.html'), pg.url
         # a Docs edit made just before leaving for the Hub still reaches the cloud (two onLeave handlers on this page)
         worker = FakeWorker(); ctx2 = new_context(b, worker); pg2, errs2 = open_page(ctx2, srv.base + 'notes.html')
         assert wait_until(pg2, lambda: 'docs' in worker.keys('GET')); pg2.wait_for_timeout(300)
@@ -1273,11 +1278,9 @@ def doit_week_view(b):
         ctx = new_context(b, worker)
         pg = ctx.new_page(); pg.set_viewport_size({'width': 1070, 'height': 596}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)[:160]))
-        pg.goto(srv.base + 'notes.html'); pg.wait_for_timeout(300)
-        assert not worker.cal_q, 'the calendar is only read when the week is shown'
-        pg.click('#view-week')
+        pg.goto(srv.base + 'notes.html')
         assert wait_until(pg, lambda: pg.evaluate("document.querySelectorAll('.wk-ev').length") == 5), pg.evaluate("document.getElementById('wk-body').innerText")
-        assert pg.evaluate("document.getElementById('postits-area').hidden"), 'post-its hidden while the week is shown'
+        assert pg.evaluate("(p => document.getElementById('week').getBoundingClientRect().top >= p.getBoundingClientRect().bottom)(document.getElementById('postits-area'))"), 'week under the post-its'
         bg = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.wk-ev')].map(e => [e.title, e.style.background]))")
         assert bg['Bici Saône'] == bg['bici corta'] != bg['Drums <b>x</b>'], f'colour by first word: {bg}'
         assert not pg.query_selector('.wk-ev b b'), 'titles must be escaped'
@@ -1285,8 +1288,8 @@ def doit_week_view(b):
         assert 'Bici 4 h' in hrs and 'Drums 1,5 h' in hrs and 'Overlap 3 h' in hrs and 'Total 8,5 h' in hrs, hrs
         ov = pg.evaluate("[...document.querySelectorAll('.wk-ev')].filter(e => e.title.startsWith('Overlap')).map(e => [e.getBoundingClientRect().left, e.getBoundingClientRect().width])")
         assert ov[0][0] != ov[1][0] and abs(ov[0][1] - ov[1][1]) < 2, f'overlapping events side by side: {ov}'
-        h = pg.evaluate("document.querySelector('.wk-grid').getBoundingClientRect().bottom")
-        assert h <= 596 - 20, f'tablet: the week fits without scrolling ({h})'
+        h = pg.evaluate("document.querySelector('.wk-grid').getBoundingClientRect().height")
+        assert h <= 596 - 160, f'tablet: the week grid fits on screen once scrolled to ({h})'
         pg.click('.wk-ev[title="Drums <b>x</b>"]')
         assert pg.evaluate("document.querySelector('.wk-sheet h3').textContent") == 'Drums <b>x</b>'
         assert pg.evaluate("document.querySelector('.wk-sheet .desc').textContent") == 'Line1\nLine 2 & more'
@@ -1296,16 +1299,15 @@ def doit_week_view(b):
         assert pg.evaluate("[...document.querySelectorAll('.wk-ev')].map(e => e.title)") == ['Chess']
         n = len(worker.cal_q); pg.click('#wk-refresh')
         assert wait_until(pg, lambda: len(worker.cal_q) > n and worker.cal_q[-1].get('fresh') == '1'), '↻ must skip the cache'
-        # Remembered per device; phone = agenda list, no grid
+        # Phone = agenda list, no grid
         pg2 = ctx.new_page(); pg2.set_viewport_size({'width': 411, 'height': 784}); pg2.on('pageerror', lambda e: errs.append(str(e)[:160]))
         pg2.goto(srv.base + 'notes.html')
         assert wait_until(pg2, lambda: pg2.evaluate("document.querySelectorAll('.wk-row').length") == 5), 'phone list'
-        assert not pg2.query_selector('.wk-grid') and not pg2.evaluate("document.getElementById('week').hidden")
+        assert not pg2.query_selector('.wk-grid') and pg2.is_visible('#postits-area')
         assert 'doit-lcc' not in worker.keys('POST') and 'docs' not in worker.keys('POST'), 'viewing the week never saves'
         ctx.close()
         # Calendar not configured yet: a clear message, no error
         w2 = FakeWorker(); ctx2 = new_context(b, w2); pg3, errs3 = open_page(ctx2, 'notes.html')
-        pg3.click('#view-week')
         assert wait_until(pg3, lambda: 'not connected' in pg3.evaluate("document.getElementById('wk-body').innerText")), pg3.evaluate("document.getElementById('wk-body').innerText")
         err = lambda: pg3.evaluate("(e => e.hidden ? '' : e.textContent)(document.getElementById('wk-err'))")
         assert 'CAL_URL / CAL_TOKEN' in err(), err()
@@ -1332,6 +1334,7 @@ def docs_videos_and_links(b):
         route.fulfill(status=200, body=json.dumps({'title': 'How <b>index</b> funds work', 'author_name': 'Money Channel'}), headers=JSONH)
     ctx.route('https://www.youtube.com/oembed**', oembed)
     pg, errs = open_page(ctx, 'notes.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
+    pg.click('#tab-docs')
     ids = pg.evaluate("""['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1', 'youtu.be/dQw4w9WgXcQ?si=x', 'https://m.youtube.com/shorts/dQw4w9WgXcQ',
                          'https://www.youtube.com/embed/dQw4w9WgXcQ', 'https://www.youtube.com/@chan', 'https://evil.com/watch?v=dQw4w9WgXcQ'].map(DOCS.ytId)""")
     assert ids == ['dQw4w9WgXcQ'] * 4 + [None, None], ids

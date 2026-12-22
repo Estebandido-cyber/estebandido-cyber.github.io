@@ -96,7 +96,7 @@
   .main-layout {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
     gap: 20px;
     padding: 24px 32px 32px;
     max-width: 1400px;
@@ -224,7 +224,7 @@
      SECTION 2 — EDITOR
   ═══════════════════════════════════════ */
 
-  .editor-area { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 0; background: var(--linen); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; min-height: 400px; }
+  .editor-area { grid-column: 1; grid-row: 3; display: flex; flex-direction: column; gap: 0; background: var(--linen); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; min-height: 400px; }
 
   .editor-toolbar { display: flex; align-items: center; gap: 4px; padding: 10px 14px; background: var(--bg2); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .toolbar-group { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-right: 1px solid var(--border); }
@@ -259,7 +259,7 @@
      SECTION 3 — SAVED NOTES
   ═══════════════════════════════════════ */
 
-  .notes-area { grid-column: 2; grid-row: 2; min-width: 0; width: 100%; }
+  .notes-area { grid-column: 2; grid-row: 3; min-width: 0; width: 100%; }
   .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .section-label { font-size: 10px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-faint); }
 
@@ -300,7 +300,7 @@
   }
   .docs-area :where(button:not(.btn), input), .docs-overlay :where(button, input, textarea) { font: inherit; color: inherit; }   /* low specificity: .chip etc. set their own size */
   .docs-area button, .docs-overlay button { cursor: pointer; }
-  .docs-area { grid-column: 1 / -1; grid-row: 3; min-width: 0; scroll-margin-top: 72px; }
+  .docs-area { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
   .docs-count { color: var(--ink-dim); margin-left: 4px; }
   .docs-head-right { display: flex; align-items: center; gap: 10px; }
   .docs-head-right .cf-sync-status { min-width: 0; }
@@ -357,8 +357,6 @@
     .docs-sheet { gap: 8px; padding: 12px 16px; }
     .docs-field textarea { min-height: 40px; }
   }
-  .btn-jump { background: transparent; border: 1px solid rgba(232,162,58,0.45); color: var(--accent); font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.5px; padding: 6px 12px; border-radius: 6px; cursor: pointer; text-transform: uppercase; transition: all 0.15s; }
-  .btn-jump:hover { background: rgba(232,162,58,0.12); }
 
   /* ─── DRIVE ACTION BUTTONS ─── */
   .btn-drive { background:#1a73e8; border-color:#1a73e8; color:#fff; font-family:'DM Mono',monospace; font-size:11px; font-weight:500; letter-spacing:0.5px; padding:6px 12px; border-radius:6px; cursor:pointer; border:1px solid transparent; transition:all 0.15s; display:inline-flex; align-items:center; gap:5px; text-transform:uppercase; }
@@ -400,14 +398,16 @@
   /* ═══════════════════════════════════════
      WEEK — Google Calendar "Fire", read-only (lib/firecal.js)
   ═══════════════════════════════════════ */
+  /* Tabs: Board (post-its, week, notes) | Docs (links) — showTab() */
   .view-seg { display: inline-flex; border: 1px solid rgba(232,162,58,0.45); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
   .vseg { background: transparent; border: none; color: var(--ink-dim); font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.5px; padding: 6px 11px; cursor: pointer; text-transform: uppercase; }
   .vseg + .vseg { border-left: 1px solid rgba(232,162,58,0.3); }
   .vseg.on { background: rgba(232,162,58,0.18); color: var(--accent); }
-  .postits-area[hidden], .week-area[hidden], .wk-overlay[hidden], .wk-err[hidden] { display: none !important; }
+  .main-layout.tab-docs > :not(.docs-area), .main-layout:not(.tab-docs) > .docs-area { display: none !important; }
+  .wk-overlay[hidden], .wk-err[hidden] { display: none !important; }
   .wk-err { font-size: 12px; line-height: 1.45; color: #f0a0a0; background: rgba(217,95,95,0.10); border: 1px solid rgba(217,95,95,0.35); border-radius: 8px; padding: 7px 10px; word-break: break-word; }
   .wk-err .fix { color: var(--ink-dim); }
-  .week-area { grid-column: 1 / -1; grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .week-area { grid-column: 1 / -1; grid-row: 2; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .wk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .wk-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
   .wk-tab { background: transparent; border: 1px solid var(--border); color: var(--ink-dim); font-family: 'DM Sans', sans-serif; font-size: 12px; padding: 5px 11px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
@@ -455,13 +455,13 @@
 
   /* Responsive */
   @media (max-width: 900px) {
-    .main-layout { grid-template-columns: 1fr; grid-template-rows: auto auto auto; padding: 16px; }
+    .main-layout { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; padding: 16px; }
     .postits-area { grid-column: 1; grid-row: 1; flex-wrap: wrap; }
     .postit { width: 220px; }
-    .editor-area { grid-column: 1; grid-row: 2; }
-    .notes-area { grid-column: 1; grid-row: 3; min-width: 0; max-width: 100%; width: 100%; }
-    .docs-area { grid-column: 1; grid-row: 4; }
-    .week-area { grid-column: 1; grid-row: 1; }
+    .editor-area { grid-column: 1; grid-row: 3; }
+    .notes-area { grid-column: 1; grid-row: 4; min-width: 0; max-width: 100%; width: 100%; }
+    .docs-area { grid-column: 1; grid-row: 1; }
+    .week-area { grid-column: 1; grid-row: 2; }
   }
   @media (max-width: 600px) {
     .postit { width: 100%; }
@@ -513,14 +513,13 @@
   <span class="hdr-emoji" style="font-size:20px;line-height:1;flex-shrink:0;">📝</span>
   <div class="hdr-sep"></div>
   <div class="hdr-title">FIRE <span>Command Center</span></div>
-  <div class="view-seg" role="group" aria-label="View">
-    <button class="vseg on" id="view-postits" onclick="WEEK.show(false)" aria-pressed="true" title="Post-its">📝<span class="jump-txt"> Post-its</span></button>
-    <button class="vseg" id="view-week" onclick="WEEK.show(true)" aria-pressed="false" title="Week — Google Calendar Fire">📅<span class="jump-txt"> Week</span></button>
+  <div class="view-seg" role="tablist" aria-label="Tabs">
+    <button class="vseg on" id="tab-main" role="tab" onclick="showTab('main')" aria-selected="true" title="Post-its, week and notes">📝<span class="jump-txt"> Board</span></button>
+    <button class="vseg" id="tab-docs" role="tab" onclick="showTab('docs')" aria-selected="false" title="Docs — links">🗂<span class="jump-txt"> Docs</span></button>
   </div>
   <div class="hdr-spacer"></div>
   <div class="hdr-actions">
     <span class="cf-sync-status" id="cf-sync-status"></span>
-    <button class="btn-jump" id="docs-jump" onclick="goToDocs()" title="Go to Docs">🗂<span class="jump-txt"> Docs</span></button>
     <button class="btn-drive" id="drive-save-btn" onclick="gdriveSave()" title="Save to Google Drive">☁ GD Save</button>
     <button class="btn-drive" id="drive-load-btn" onclick="gdriveLoad()" title="Load from Google Drive">☁ GD Load</button>
   </div>
@@ -529,13 +528,13 @@
 <div class="drive-status-bar" id="drive-status-bar"></div>
 <div class="wk-overlay" id="wk-overlay" hidden></div>
 
-<div class="main-layout">
+<div class="main-layout" id="main-layout">
 
   <!-- SECTION 1: POST-ITS -->
   <div class="postits-area" id="postits-area"></div>
 
-  <!-- SECTION 1b: WEEK (Google Calendar "Fire", read-only; replaces the post-its while shown) -->
-  <div class="week-area" id="week" hidden>
+  <!-- SECTION 1b: WEEK (Google Calendar "Fire", read-only) -->
+  <div class="week-area" id="week">
     <div class="wk-bar">
       <div class="wk-tabs" id="wk-tabs"></div>
       <span class="wk-status" id="wk-status"></span>
@@ -1746,39 +1745,23 @@ const DOCS = (() => {
 // Post-its = tasks, Week = planned activities. Nothing here is saved to the cloud.
 // ═══════════════════════════════════════════════
 const WEEK = (() => {
-  const VIEW_KEY = 'doit_view';                        // per device: 'week' | 'postits'
   const PHONE = () => window.matchMedia('(max-width: 600px)').matches;
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let data = FireCal.cached() || { events: [], start: FireCal.weekWindow().start, at: null };
-  let state = { ok: true, error: null, loading: false }, tab = 0, shown = false, lastLoad = 0, tick = null;
+  let state = { ok: true, error: null, loading: false }, tab = 0, lastLoad = 0;
 
   const el = id => document.getElementById(id);
   const weekStart = i => FireCal.addDays(FireCal.weekWindow().start, i * 7);
   const inRange = (e, a, b) => e.e > a && e.s < b;
-
-  function show(on, { remember = true } = {}) {
-    shown = !!on;
-    el('week').hidden = !shown;
-    el('postits-area').hidden = shown;
-    el('view-week').classList.toggle('on', shown); el('view-week').setAttribute('aria-pressed', shown);
-    el('view-postits').classList.toggle('on', !shown); el('view-postits').setAttribute('aria-pressed', !shown);
-    if (remember) { try { localStorage.setItem(VIEW_KEY, shown ? 'week' : 'postits'); } catch (_) {} }
-    clearInterval(tick); tick = null;
-    if (shown) {
-      render();
-      if (Date.now() - lastLoad > 60000) load(false);
-      tick = setInterval(render, 60000);             // moves the now-line, dims what has ended
-    }
-  }
 
   async function load(fresh) {
     state.loading = true; renderStatus();
     const r = await FireCal.load({ fresh });
     state = { ok: r.ok, error: r.error || null, detail: r.detail || '', hint: r.hint || '', loading: false };
     data = r; lastLoad = Date.now();
-    if (shown) render(); else renderStatus();
+    render();
   }
 
   function renderStatus() {
@@ -1944,20 +1927,29 @@ const WEEK = (() => {
     el('wk-tabs').onclick = ev => { const b = ev.target.closest('.wk-tab'); if (b) { tab = +b.dataset.i; render(); } };
     el('wk-overlay').onclick = ev => { if (ev.target.id === 'wk-overlay') closeSheet(); };
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !el('wk-overlay').hidden) closeSheet(); });
-    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (shown) render(); }, 150); });
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && shown && Date.now() - lastLoad > 5 * 60000) load(false);
+      if (document.visibilityState === 'visible' && Date.now() - lastLoad > 5 * 60000) load(false);
     });
-    let v = null; try { v = localStorage.getItem(VIEW_KEY); } catch (_) {}
-    show(location.hash === '#week' || (location.hash !== '#docs' && v === 'week'), { remember: false });
+    render();                                         // last copy at once, then Google Calendar
+    load(false);
+    setInterval(render, 60000);                       // moves the now-line, dims what has ended
   }
 
-  return { init, show, refresh: () => load(true), closeSheet, data: () => data };
+  return { init, render, refresh: () => load(true), closeSheet, data: () => data };
 })();
 
-// Header "🗂 Docs" button (and docs.html, which redirects to notes.html#docs)
-function goToDocs(smooth = true) {
-  document.getElementById('docs').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+// Tabs: 'main' = Board (post-its, week, notes; always the default) | 'docs' = Docs (links).
+// notes.html#docs (and docs.html, which redirects there) opens the Docs tab.
+function showTab(t) {
+  const docs = t === 'docs';
+  document.getElementById('main-layout').classList.toggle('tab-docs', docs);
+  for (const [id, on] of [['tab-main', !docs], ['tab-docs', docs]]) {
+    const b = document.getElementById(id); b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
+  }
+  try { history.replaceState(null, '', docs ? '#docs' : location.pathname + location.search); } catch (_) {}
+  window.scrollTo(0, 0);
+  if (!docs) WEEK.render();                         // its grid height depends on the layout being visible
 }
 
 // ═══════════════════════════════════════════════
@@ -1978,7 +1970,7 @@ renderAll();
 cloudLoad();
 DOCS.init();
 WEEK.init();
-if (location.hash === '#docs') requestAnimationFrame(() => goToDocs(false));
+if (location.hash === '#docs') showTab('docs');
 </script>
 </body>
 </html>
