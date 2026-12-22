@@ -347,7 +347,7 @@
     .tile-notes .doit-col:first-child { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
     .tile-notes .doit-item:nth-child(n+5) { display: none; }
   }
-  /* Next two activities of the Google Calendar "Fire" (lib/firecal.js), above the save time */
+  /* Next three activities of the Google Calendar "Fire" (lib/firecal.js), above the save time */
   .doit-next { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 6px; margin-bottom: 2px; border-top: 1px solid var(--border); }
   .doit-next:empty { display: none; }
   .dn-row { display: flex; align-items: center; gap: 7px; min-width: 0; font-family: 'DM Sans', sans-serif; letter-spacing: 0; }
@@ -1004,7 +1004,7 @@ function paintDoIt(v, savedAt) {
   const el = document.getElementById('stats-notes');
   if (!v) { el.innerHTML = noData('Open Do it! to start'); document.getElementById('footer-notes').innerHTML = `<div class="doit-next" id="doit-next">${nextHTML()}</div>`; return; }
   const renderItems = items => items.length > 0
-    ? items.map(t => `<div class="doit-item">◦ ${esc(t)}</div>`).join('')
+    ? items.slice(0, TILE_ITEMS).map(t => `<div class="doit-item">◦ ${esc(t)}</div>`).join('')
     : `<div class="doit-item" style="opacity:0.4">All clear ✓</div>`;
   // tW null = only one post-it; missing titles (older saves) = the old fixed labels
   const col = (t, items) => `<div class="doit-col"><div class="doit-col-title">${esc(t)}</div>${renderItems(items)}</div>`;
@@ -1012,13 +1012,15 @@ function paintDoIt(v, savedAt) {
   document.getElementById('footer-notes').innerHTML =
     `<div class="doit-next" id="doit-next">${nextHTML()}</div>` + (savedAt ? esc(fmtAgo(savedAt)) : '');
 }
-// Next two activities of the Google Calendar "Fire" (read-only, lib/firecal.js): whatever comes next,
+// Next activities of the Google Calendar "Fire" (read-only, lib/firecal.js): whatever comes next,
 // today or later; one in progress shows as "Now". Nothing while the calendar has never answered.
+// Owner, 2026-12-22: 3 activities, and 3 items per post-it to make room for them.
+const TILE_ITEMS = 3, TILE_ACTIVITIES = 3;
 let calData = null;
 function nextHTML(now = Date.now()) {
   const d = calData || FireCal.cached();
   if (!d) return '';
-  const next = FireCal.upcoming(d.events, now, 2), colors = FireCal.colors(d.events);
+  const next = FireCal.upcoming(d.events, now, TILE_ACTIVITIES), colors = FireCal.colors(d.events);
   if (!next.length) return '<div class="dn-none">No activities planned</div>';
   return next.map(e => {
     const c = colors[FireCal.keyword(e.t)] || FireCal.PAL[0], on = e.s <= now;

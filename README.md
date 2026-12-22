@@ -80,7 +80,7 @@ edits are flushed first (`LifeSync.flushPending()`).
 
 | Widget | `hub` fields |
 |---|---|
-| Do it! | `nToday`, `nWeek`, `today[]`, `week[]` = first and second post-it on screen (≤ 5 open items each, ≤ 40 chars, trimmed to fit), `tT`/`tW` = their titles (`tW` null = only one post-it). The tile's footer shows the next two activities of the calendar "Fire" (`GET /cal` via `lib/firecal.js`, not from `/hub`) |
+| Do it! | `nToday`, `nWeek`, `today[]`, `week[]` = first and second post-it on screen (≤ 5 open items each, ≤ 40 chars, trimmed to fit), `tT`/`tW` = their titles (`tW` null = only one post-it). The tile shows 3 items per post-it and, in its footer, the next 3 activities of the calendar "Fire" (`GET /cal` via `lib/firecal.js`, not from `/hub`) |
 | Xpenser | `w`, `wT`, `m`, `mT`, `mInc`, `y`, `yT`, `yInc` (year income; tile shows Saved = income − expenses for month and year) |
 | Xpenses Calculator | `now`/`fire`: `{ leftover, net, income }` |
 | FIRE Sim | `total`, `fr`, `co` (live COP/EUR, ticked Colombian assets only), `scen` |

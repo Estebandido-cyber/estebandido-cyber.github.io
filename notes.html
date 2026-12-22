@@ -398,7 +398,7 @@
   /* ═══════════════════════════════════════
      WEEK — Google Calendar "Fire", read-only (lib/firecal.js)
   ═══════════════════════════════════════ */
-  /* Tabs: Board (post-its, week, notes) | Docs (links) — showTab() */
+  /* Tabs: To Do (post-its, week, notes) | Docs (links) — showTab() */
   .view-seg { display: inline-flex; border: 1px solid rgba(232,162,58,0.45); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
   .vseg { background: transparent; border: none; color: var(--ink-dim); font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.5px; padding: 6px 11px; cursor: pointer; text-transform: uppercase; }
   .vseg + .vseg { border-left: 1px solid rgba(232,162,58,0.3); }
@@ -514,7 +514,7 @@
   <div class="hdr-sep"></div>
   <div class="hdr-title">FIRE <span>Command Center</span></div>
   <div class="view-seg" role="tablist" aria-label="Tabs">
-    <button class="vseg on" id="tab-main" role="tab" onclick="showTab('main')" aria-selected="true" title="Post-its, week and notes">📝<span class="jump-txt"> Board</span></button>
+    <button class="vseg on" id="tab-main" role="tab" onclick="showTab('main')" aria-selected="true" title="Post-its, week and notes">📝<span class="jump-txt"> To Do</span></button>
     <button class="vseg" id="tab-docs" role="tab" onclick="showTab('docs')" aria-selected="false" title="Docs — links">🗂<span class="jump-txt"> Docs</span></button>
   </div>
   <div class="hdr-spacer"></div>
@@ -1939,7 +1939,7 @@ const WEEK = (() => {
   return { init, render, refresh: () => load(true), closeSheet, data: () => data };
 })();
 
-// Tabs: 'main' = Board (post-its, week, notes; always the default) | 'docs' = Docs (links).
+// Tabs: 'main' = To Do (post-its, week, notes; always the default) | 'docs' = Docs (links).
 // notes.html#docs (and docs.html, which redirects there) opens the Docs tab.
 function showTab(t) {
   const docs = t === 'docs';

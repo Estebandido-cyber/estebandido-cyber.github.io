@@ -1104,7 +1104,7 @@ def docs_rules(b):
     # Docs live in Do it! (notes.html, Docs tab) since Dec 2026, still in cloud key 'docs'
     worker = FakeWorker(); ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'notes.html'); wait_until(pg, lambda: 'docs' in worker.keys('GET')); pg.wait_for_timeout(200)
-    assert pg.is_hidden('#docs') and pg.is_visible('#postits-area') and pg.is_visible('#week'), 'Board tab first: post-its, week, notes'
+    assert pg.is_hidden('#docs') and pg.is_visible('#postits-area') and pg.is_visible('#week'), 'To Do tab first: post-its, week, notes'
     assert not pg.query_selector('#docs-jump'), 'no Docs button next to GD Save/Load: Docs is a tab'
     pg.click('#tab-docs')
     assert pg.is_visible('#docs') and pg.is_hidden('#postits-area') and pg.is_hidden('#week') and pg.is_hidden('.editor-area'), 'Docs tab = links only'
@@ -1168,7 +1168,7 @@ def docs_drive_backup_and_redirect(b):
     assert wait_until(pg, lambda: (worker.posted('docs') or {}).get('files') == [], 6), 'delete not synced'
     assert not errs, errs
     ctx.close()
-    # docs.html (old links, shortcuts) lands on the Docs tab of Do it!; Board is the default again on the next plain open
+    # docs.html (old links, shortcuts) lands on the Docs tab of Do it!; To Do is the default again on the next plain open
     with Server() as srv:
         ctx = new_context(b, FakeWorker()); pg, errs = open_page(ctx, srv.base + 'docs.html')
         assert wait_until(pg, lambda: pg.url.endswith('notes.html#docs')), pg.url
@@ -2182,15 +2182,19 @@ def hub_tracker_summary_without_year_income(b):
 @test
 def hub_doit_tile_next_activities(b):
     P = periods_now(); worker = FakeWorker(); seed_hub(worker, P)
+    worker.meta['doit-lcc']['hub'].update({'nToday': 5, 'today': ['T1', 'T2', 'T3', 'T4', 'T5'], 'nWeek': 4, 'week': ['W1', 'W2', 'W3', 'W4']})
     now = int(time.time() * 1000); H = 3600000
     worker.cal = [{'id': 'o', 't': 'Old', 's': now - 3 * H, 'e': now - 2 * H}, {'id': 'w', 't': 'Walk <i>x</i>', 's': now - H // 6, 'e': now + H // 3},
-                  {'id': 'd', 't': 'Drums', 's': now + 2 * H, 'e': now + 3 * H}, {'id': 'b', 't': 'Bici', 's': now + 26 * H, 'e': now + 28 * H}]
+                  {'id': 'd', 't': 'Drums', 's': now + 2 * H, 'e': now + 3 * H}, {'id': 'b', 't': 'Bici', 's': now + 26 * H, 'e': now + 28 * H},
+                  {'id': 'c', 't': 'Chess', 's': now + 50 * H, 'e': now + 52 * H}]
     ctx = new_context(b, worker)
     pg, errs = open_page(ctx, 'index.html')
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#footer-notes .dn-row')].map(r => [...r.children].map(c => c.textContent).join(' '))")
-    assert wait_until(pg, lambda: len(rows()) == 2), rows()
+    assert wait_until(pg, lambda: len(rows()) == 3), rows()
     r = rows()
-    assert r[0].startswith('Now') and 'Walk <i>x</i>' in r[0] and 'Drums' in r[1] and not any('Bici' in x or 'Old' in x for x in r), r
+    assert r[0].startswith('Now') and 'Walk <i>x</i>' in r[0] and 'Drums' in r[1] and 'Bici' in r[2] and not any('Chess' in x or 'Old' in x for x in r), r
+    n = pg.evaluate("Math.max(...[...document.querySelectorAll('#stats-notes .doit-col')].map(c => c.querySelectorAll('.doit-item').length))")
+    assert n == 3 and 'T4' not in stats_text(pg, 'notes') and 'W4' not in stats_text(pg, 'notes'), f'3 items per post-it on the tile: {n}'
     assert not pg.query_selector('#footer-notes .dn-chip i'), 'activity titles must be escaped'
     assert 'doc' not in pg.evaluate("document.getElementById('footer-notes').textContent")
     assert 'doit-lcc' not in worker.keys('GET'), 'the tile still paints from the summary'
