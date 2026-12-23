@@ -363,6 +363,13 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
    CHART & TABLE
 ═══════════════════════════════════════════════ */
 #chart-missing { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; font-size: 12px; color: var(--color-text-secondary); }
+.chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.chart-head .section-title { margin: 0; }
+.chart-eur { display: flex; gap: 4px; }
+.chart-eur button { font-size: 12px; padding: 6px 12px; border: 0.5px solid var(--color-border-secondary); border-radius: 999px; background: var(--color-bg-primary); color: var(--color-text-secondary); cursor: pointer; }
+.chart-eur button.on { background: var(--color-bg-info); color: var(--color-text-info); border-color: var(--color-text-info); font-weight: 600; }
+.legend-line { display: inline-block; width: 14px; height: 2px; margin-right: 4px; vertical-align: middle; background: var(--color-text-primary); }
+@media (max-width: 640px) { .chart-eur button { padding: 9px 14px; } }
 .legend-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 4px; font-size: 12px; color: var(--color-text-secondary); }
 .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 .tab-bar  { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -935,7 +942,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
     <p class="be-title">🎲 Monte Carlo — 1.000 random futures</p>
     <div class="be-results" id="mc-results"></div>
     <details class="mc-set">
-      <summary>Assumptions · shared by all tabs</summary>
+      <summary>Assumptions · this tab only</summary>
       <div class="mc-grid">
         <div class="row"><label>Target age</label><div class="stepper"><button onclick="step('mc-target',-1)">−</button><span class="sval" id="mc-target-v">Age 80</span><button onclick="step('mc-target',1)">+</button></div></div>
         <div class="row"><label>Stocks volatility</label><div class="stepper"><button onclick="step('mc-eq',-1)">−</button><span class="sval" id="mc-eq-v">16%</span><button onclick="step('mc-eq',1)">+</button></div></div>
@@ -949,6 +956,13 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   </div>
 
   <!-- CHART -->
+  <div class="chart-head">
+    <p class="section-title">Capital by account</p>
+    <div class="chart-eur" role="group" aria-label="Chart euros">
+      <button id="chart-e0" onclick="setChartEuros(0)">Today's €</button>
+      <button id="chart-e1" onclick="setChartEuros(1)">Future €</button>
+    </div>
+  </div>
   <div class="legend-row" id="chart-legend"></div>
   <div style="position:relative;width:100%;height:300px;margin-top:4px"><canvas id="chart"></canvas><p id="chart-missing" hidden>Chart unavailable — its library did not load. The numbers are correct; reload when online to see it.</p></div>
 
@@ -1012,7 +1026,7 @@ const S = {
   liv:37, 'liv-r':1.75, cash:30,
   cop1:130, 'cop1-r':5, cop2:300, 'cop2-r':3, cop3:150, 'cop3-r':2, cop4:30, 'cop4-r':0, 'cop1-edo':450, 'cop1-edo-age':60,
   'cop3-live':0, 'cop3-age':60, 'cop3-rent':650, 'cop3-cost':500, 'cop3-sell-age':60, 'cop2-age':60,
-  'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1,
+  'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1, 'chart-fut':0,
   salary:2700, are2:2450, areM:18, areDelay:0, lock:3, infl:2, startAge:46, pensionAge:64,
   'pea-basis':100, 'cto-basis':45, per:0, 'per-r':5, 'cop-depr':0,
   pee:95, 'pee-basis':60,
@@ -1025,7 +1039,7 @@ const LIM = {
   cop1:[10,500], 'cop1-r':[0,15], cop2:[10,1000], 'cop2-r':[0,15],
   cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[0,5], 'cop1-edo':[0,2000], 'cop1-edo-age':[46,90],
   'cop3-live':[0,1], 'cop3-age':[46,95], 'cop3-sell-age':[46,95], 'cop2-age':[46,95], 'cop3-rent':[0,3000], 'cop3-cost':[0,5000],
-  'mc-target':[60,95], 'mc-eq':[0,40], 'mc-av':[0,20], 'mc-fondo':[0,30], 'mc-fx':[0,30], 'mc-infl':[0,5],
+  'mc-target':[60,95], 'mc-eq':[0,40], 'mc-av':[0,20], 'mc-fondo':[0,30], 'mc-fx':[0,30], 'mc-infl':[0,5], 'chart-fut':[0,1],
   salary:[0,8000], are2:[0,8000], areM:[0,24], areDelay:[0,6], lock:[0,10], infl:[0,6], startAge:[46,52], pensionAge:[62,67],
   'pea-basis':[0,500], 'cto-basis':[0,500], per:[0,500], 'per-r':[0,10], 'cop-depr':[0,10],
   pee:[0,500], 'pee-basis':[0,500],
@@ -1098,6 +1112,8 @@ function migrateState(src) {
   // Monte Carlo settings (Dec 2026): display only, results unchanged
   const MC_DEF = { 'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1 };
   Object.keys(MC_DEF).forEach(k => { if (src[k] === undefined) src[k] = MC_DEF[k]; });
+  // Chart in today's (0) or future (1) euros (Dec 2026): display only
+  if (src['chart-fut'] === undefined) src['chart-fut'] = 0;
   return src;
 }
 function migrateReturns(src) {
@@ -1256,9 +1272,6 @@ function applySnapshot(snap) {
 function syncActiveTab() {
   if (![0, 1, 2].includes(activeScenario)) activeScenario = 0;
   scenarios[activeScenario] = { name: TAB_NAMES[activeScenario], snap: captureSnapshot() };
-  // Monte Carlo settings are shared by the three tabs: the active tab's values go to all of them
-  const shared = Object.keys(S).filter(k => k.startsWith('mc-'));
-  scenarios.forEach(t => { if (t?.snap?.S) shared.forEach(k => { t.snap.S[k] = S[k]; }); });
 }
 // Load the tabs of a saved payload (local, cloud or Drive). Tab saves have `tabs: 1` (or, when re-saved by a
 // page still on the old code, three snapshots without the old `meta`). Older Save/Load scenario saves:
@@ -1874,14 +1887,37 @@ function buildTotalProjGrid(elId, entries) {
   }).join('');
 }
 
-function buildLegend(activeColEntries) {
-  const items = [
-    {color:'#5B9BD5',label:'PEA'}, {color:'#3FA7B5',label:'PEE'}, {color:'#4DC79A',label:'AV'}, {color:'#E8A040',label:'CTO'},
-    {color:'#7DC94E',label:'Livrets'}, {color:'#B07CE0',label:'PER'}, {color:'#9E9D97',label:'Cash'},
-  ];
-  activeColEntries.forEach(e => items.push({color:e.chartColor, label:'🇨🇴 '+e.label}));
-  document.getElementById('chart-legend').innerHTML =
-    items.map(c => `<span><span class="legend-dot" style="background:${c.color}"></span>${c.label}</span>`).join('');
+/* ── Chart: accounts stacked + total, for the open tab only ──
+   Point i = capital on reaching age startAge + i (0 = at departure), so the line at 60 is the Phase 3 header's figure.
+   Stacked in withdrawal order: what is normally spent first on top, the Fondo at the bottom. Today's € = ÷ (1+infl)^i. */
+const CHART_ACCOUNTS = [['per','PER','#B07CE0'], ['av','AV','#4DC79A'], ['pea','PEA','#5B9BD5'], ['pee','PEE','#3FA7B5'], ['cto','CTO','#E8A040'], ['liv','Livrets','#7DC94E'], ['cash','Cash','#9E9D97']];
+function chartSeries(sim) {
+  const infl = 1 + S.infl / 100, real = a => a.map((v, i) => S['chart-fut'] ? v : v / Math.pow(infl, i));
+  const accounts = COL_ENTRIES.filter(e => colIn(e.id))
+    .map(e => ({ label: '🇨🇴 ' + e.label, color: e.chartColor, data: real([S[e.id] * 1e6 / COP_EUR / 1000, ...sim.hist.col[e.id].map(v => v || 0)]) }))
+    .concat(CHART_ACCOUNTS.map(([k, label, color]) => ({ label, color, data: real([S[k], ...sim.hist[k]]) })));
+  return { ages: [S.startAge, ...sim.rows.map(r => r.age + 1)], accounts, total: real([sim.initTotal, ...sim.rows.map(r => r.total)].map(v => v / 1000)) };
+}
+// Vertical marks: Phase 3, pension and, if it happens, the age the capital runs out. One text row each, so close ages never overlap.
+let chartMarks = [];
+const chartMarksPlugin = { id: 'marks', afterDatasetsDraw(c) {
+  const g = c.ctx, area = c.chartArea;
+  g.save(); g.font = '11px sans-serif'; g.lineWidth = 1.5;
+  chartMarks.forEach((m, row) => {
+    const i = c.data.labels.indexOf('Age ' + m.age); if (i < 0) return;
+    const x = c.scales.x.getPixelForValue(i), y = area.top - 32 + row * 13, w = g.measureText(m.text).width;
+    g.strokeStyle = g.fillStyle = m.color;
+    g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x, area.bottom); g.stroke();
+    g.fillText(m.text, x + 5 + w > c.width ? x - 5 - w : x + 5, y);
+  });
+  g.restore();
+} };
+function setChartEuros(v) { S['chart-fut'] = v; draw(); }
+
+function buildLegend(accounts) {
+  document.getElementById('chart-legend').innerHTML = '<span><span class="legend-line"></span>Total</span>' +
+    [...accounts].reverse().map(c => `<span><span class="legend-dot" style="background:${c.color}"></span>${c.label}</span>`).join('');
+  [0, 1].forEach(v => { const b = document.getElementById('chart-e' + v), on = (S['chart-fut'] ? 1 : 0) === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 
 function buildSourceCell(sources, shortfall) {
@@ -2072,7 +2108,6 @@ function draw(silent) {
   renderPhaseCaps(sim);
   renderDrawAges(sim);
   const depleteAge = sim.lastsUntil;
-  const labels = sim.rows.map(r => 'Age ' + r.age);
   document.getElementById('m-atlock').textContent = fmtK(sim.atLock ?? (pea+av+cto));
   const mAge = document.getElementById('m-age');
   mAge.textContent = depleteAge ? String(depleteAge) : 'Past ' + (sa + HORIZON - 1);
@@ -2085,23 +2120,16 @@ function draw(silent) {
   } else { mShort.textContent = 'None'; mShort.style.color = 'var(--color-text-success)'; }
 
   updateStickyHeader(frTotal, totCopEur, grandTotalEur, depleteAge);
-  buildLegend(activeColEntries);
+  const series = chartSeries(sim), labels = series.ages.map(a => 'Age ' + a);
+  buildLegend(series.accounts);
 
   const tc = getCSS('--color-text-secondary') || '#aaa';
   const gc = getCSS('--color-border-tertiary') || 'rgba(128,128,128,0.15)';
-  const datasets = [
-    {label:'PEA',    data:sim.hist.pea,  borderColor:'#5B9BD5', backgroundColor:'rgba(91,155,213,0.15)',  fill:true, tension:0.35, pointRadius:0, borderWidth:2},
-    {label:'PEE',    data:sim.hist.pee,  borderColor:'#3FA7B5', backgroundColor:'rgba(63,167,181,0.12)',  fill:true, tension:0.35, pointRadius:0, borderWidth:2},
-    {label:'AV',     data:sim.hist.av,   borderColor:'#4DC79A', backgroundColor:'rgba(77,199,154,0.12)',   fill:true, tension:0.35, pointRadius:0, borderWidth:2},
-    {label:'CTO',    data:sim.hist.cto,  borderColor:'#E8A040', backgroundColor:'rgba(232,160,64,0.12)',   fill:true, tension:0.35, pointRadius:0, borderWidth:2},
-    {label:'Livrets',data:sim.hist.liv,  borderColor:'#7DC94E', backgroundColor:'rgba(125,201,78,0.12)',   fill:true, tension:0.35, pointRadius:0, borderWidth:2},
-    {label:'PER',    data:sim.hist.per,  borderColor:'#B07CE0', backgroundColor:'rgba(176,124,224,0.12)', fill:true, tension:0.35, pointRadius:0, borderWidth:2},
-    {label:'Cash',   data:sim.hist.cash, borderColor:'#9E9D97', backgroundColor:'rgba(158,157,151,0.10)',  fill:true, tension:0.35, pointRadius:0, borderWidth:2},
-  ];
-  COL_ENTRIES.forEach(e => {
-    if (colIn(e.id))
-      datasets.push({label:'🇨🇴 '+e.label, data:sim.hist.col[e.id], borderColor:e.chartColor, backgroundColor:e.chartBg, fill:true, tension:0.35, pointRadius:0, borderWidth:2, borderDash:[5,3]});
-  });
+  const datasets = series.accounts.map((a, i) => ({ label: a.label, data: a.data, borderColor: a.color, backgroundColor: a.color + '80',
+    fill: i ? '-1' : 'origin', stack: 'accounts', order: 2, tension: 0, pointRadius: 0, borderWidth: 1 }));
+  datasets.push({ label: 'Total', data: series.total, borderColor: getCSS('--color-text-primary') || '#888', fill: false, stack: 'total', order: 1, tension: 0, pointRadius: 0, borderWidth: 2 });
+  chartMarks = [{ age: 60, text: '60 · Phase 3', color: tc }, { age: S.pensionAge, text: S.pensionAge + ' · Pension', color: tc }];
+  if (depleteAge) chartMarks.push({ age: depleteAge, text: depleteAge + ' · Runs out', color: getCSS('--color-text-danger') || '#c0392b' });
   const noChart = typeof Chart === 'undefined';   // library not loaded: everything else must still draw and save
   document.getElementById('chart-missing').hidden = !noChart;
   const sameSeries = chart && chart.data.datasets.map(d => d.label).join() === datasets.map(d => d.label).join();
@@ -2114,17 +2142,19 @@ function draw(silent) {
   } else {
   if (chart) chart.destroy();
   chart = new Chart(document.getElementById('chart'), {
-    type:'line', data:{labels, datasets},
+    type:'line', data:{labels, datasets}, plugins:[chartMarksPlugin],
     options:{
       responsive:true, maintainAspectRatio:false,
+      layout:{padding:{top:44}},
       interaction:{mode:'index', intersect:false},
       plugins:{
         legend:{display:false},
-        tooltip:{callbacks:{label: ctx => ' '+ctx.dataset.label+': €'+fmt(ctx.parsed.y)+'K'}}
+        tooltip:{filter: i => i.dataset.label === 'Total' || i.parsed.y >= 0.5, itemSort: (a, b) => b.datasetIndex - a.datasetIndex,
+          callbacks:{title: i => i.length ? i[0].label + (S['chart-fut'] ? ' · future €' : ' · today\'s €') : '', label: ctx => ' '+ctx.dataset.label+': €'+fmt(ctx.parsed.y)+'K'}}
       },
       scales:{
-        x:{ticks:{autoSkip:true, maxTicksLimit:10, font:{size:11}, color:tc}, grid:{display:false}},
-        y:{ticks:{callback: v=>'€'+fmt(v)+'K', font:{size:11}, color:tc}, grid:{color:gc}}
+        x:{ticks:{callback(v){ return this.getLabelForValue(v).replace('Age ', ''); }, autoSkip:true, maxTicksLimit:10, font:{size:11}, color:tc}, grid:{display:false}},
+        y:{stacked:true, beginAtZero:true, ticks:{callback: v=>'€'+fmt(v)+'K', font:{size:11}, color:tc}, grid:{color:gc}}
       }
     }
   });

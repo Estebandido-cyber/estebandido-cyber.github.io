@@ -1665,12 +1665,14 @@ def fire_monte_carlo(b):
         a, a2 = ev("runMonteCarlo()"), ev("runMonteCarlo()")
         assert a == a2 and a['p10'] < a['p50'] and 0 < a['success'] < 1, a
         assert ev("(S['mc-target'] = 70, runMonteCarlo().success)") >= a['success'] >= ev("(S['mc-target'] = 89, runMonteCarlo().success)")
-        # Settings are shared by the tabs; figures stay per tab
+        # Settings and figures are both per tab (owner, 2026-12-23; settings were shared before)
+        other = ev("scenarios[1].snap.S['mc-target']")
         ev("S['mc-target'] = 75; S.pea = 111; draw(true)")
         pg.click('#scen-tab-1'); pg.wait_for_timeout(100)
-        assert ev("[S['mc-target'], S.pea !== 111]") == [75, True], 'mc settings must be shared, figures per tab'
+        assert ev("[S['mc-target'], S['mc-eq'], S.pea !== 111]") == [other, 16, True] and other != 75, 'nothing crosses tabs'
         ev("step('mc-eq', 2)"); pg.click('#scen-tab-0'); pg.wait_for_timeout(100)
-        assert ev("[S['mc-eq'], S.pea]") == [18, 111]
+        assert ev("[S['mc-target'], S['mc-eq'], S.pea]") == [75, 16, 111]
+        assert ev("scenarios.map(t => t.snap.S['mc-eq'])") == [16, 18, 16]
         # Panel shows the result
         assert wait_until(pg, lambda: '%' in (ev("document.getElementById('mc-success')?.textContent") or ''))
         assert ev("migrateState({})['mc-target']") == 80
@@ -1997,6 +1999,39 @@ def fire_break_even_uses_real_years(b):
     assert not bad, bad[:5]
     assert seen.get('ok', 0) > 5 and seen.get('short', 0) > 5 and seen.get('ok-null', 0) > 5, seen
     pg.evaluate("draw(true)"); assert pg.evaluate("document.querySelectorAll('#be-results .be-result-card').length") == 4
+    assert not errs, errs; ctx.close()
+
+@test
+def fire_chart_per_tab(b):
+    # The chart shows the open tab only: accounts stacked + total, in today's (default) or future euros, choice kept per tab
+    ctx = new_context(b, FakeWorker()); pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(600); ev = pg.evaluate
+    if not ev("typeof Chart !== 'undefined'"): raise AssertionError('Chart.js not served by the test cache')
+    get = lambda: ev("({ labels: chart.data.labels, ds: chart.data.datasets.map(d => [d.label, d.data]), marks: chartMarks.map(m => [m.age, m.text]) })")
+    ev("Object.assign(S, { startAge: 47, pensionAge: 67, infl: 3 }); applyColChecks({ cop1: true, cop2: true, cop3: true, cop4: true }); draw(true)")
+    assert ev("S['chart-fut']") == 0 and ev("document.getElementById('chart-e0').classList.contains('on')"), "today's euros by default"
+    sim = ev("(() => { const s = simulate(); return { init: s.initTotal, tot: s.rows.map(r => r.total), last: s.lastsUntil }; })()")
+    future = [v / 1000 for v in [sim['init']] + sim['tot']]
+    def check(c, factor):
+        d = dict(c['ds']); assert c['labels'][0] == 'Age 47' and len(c['labels']) == 45 and all(len(v) == 45 for v in d.values())
+        for i, v in enumerate(future):
+            assert abs(d['Total'][i] - v / factor ** i) < 1e-6, (i, d['Total'][i])
+            parts = sum(x[i] for k, x in d.items() if k != 'Total')
+            assert abs(parts - d['Total'][i]) <= 6, f'stack ≠ total at point {i}: {parts} vs {d["Total"][i]}'
+    check(get(), 1.03)
+    # The point at 60 is the capital shown in the Phase 3 header (≈ today's euros)
+    cap = ev("document.getElementById('cap-ph3').textContent"); at60 = dict(get()['ds'])['Total'][13]
+    assert f'{round(at60)}K' in cap.replace('.', ''), (cap, at60)
+    pg.click('#chart-e1'); check(get(), 1.0); assert ev("S['chart-fut']") == 1
+    # Nothing crosses tabs: the other tab keeps its own choice, figures and marks
+    pg.click('#scen-tab-1'); pg.wait_for_timeout(100)
+    assert ev("S['chart-fut']") == 0 and get()['marks'][1][0] == ev("S.pensionAge") != 67
+    assert abs(dict(get()['ds'])['Total'][0] - ev("simulate().initTotal") / 1000) < 1e-6
+    pg.click('#scen-tab-0'); pg.wait_for_timeout(100); check(get(), 1.0)
+    # 'Runs out' mark = 'Capital lasts', only when it happens
+    ev("applyColChecks({ cop1: false, cop2: false, cop3: false, cop4: false }); S.spend2 = S.spend3 = 3000; draw(true)")
+    last = ev("simulate().lastsUntil"); assert last and [last, f'{last} · Runs out'] in get()['marks']
+    ev("S.spend2 = S.spend3 = 500; S.pea = 500; draw(true)"); assert ev("simulate().lastsUntil") is None and len(get()['marks']) == 2
+    assert ev("migrateState({})['chart-fut']") == 0
     assert not errs, errs; ctx.close()
 
 @test
