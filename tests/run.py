@@ -1888,6 +1888,73 @@ def fire_type_and_hold(b):
     assert not errs, errs; ctx.close()
 
 @test
+def fire_typing_survives_redraw(b):
+    # Regression (Dec 2026): cloud data (or the live rate) arriving while a Phase 2 value was half typed saved the
+    # half ("21" → clamped to 500) and uploaded it. The text must stay open, unsaved, until the owner finishes.
+    W = FakeWorker(); W.store['fire-sim'] = json.dumps({'S': {'pea': 111, 'p2s_50': 1950, 'p2i_50': 200}, 'colChecks': {}, 'scenarios': [], 'activeScenario': 0})
+    ctx = new_context(b, W); hold = []
+    ctx.route('**/' + WORKER_HOST + '/data/fire-sim', lambda r: hold.append(r) if r.request.method == 'GET' and not W.offline else W.handle(r))
+    pg, errs = open_page(ctx, 'FIRE_SIM.html'); assert wait_until(pg, lambda: hold); pg.wait_for_timeout(300)
+    pg.evaluate("togglePh2()"); pg.click('#p2s_50-v'); pg.keyboard.type('21')
+    before = pg.evaluate("S.p2s_50"); W.handle(hold[0])
+    assert wait_until(pg, lambda: pg.evaluate("S.pea") == 111), 'cloud data not loaded'
+    assert pg.evaluate("S.p2s_50") == 1950 != before, 'half-typed value was saved'
+    assert pg.evaluate("document.activeElement.value") == '21', 'text being typed was lost'
+    pg.keyboard.type('00'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
+    assert pg.evaluate("[S.p2s_50, document.getElementById('p2s_50-v').textContent]") == [2100, '2.100']
+    assert wait_until(pg, lambda: W.posted('fire-sim')['S']['p2s_50'] == 2100, 8) and W.posted('fire-sim')['S']['pea'] == 111
+    # Same in the return-by-period rows; Esc after a redraw still cancels
+    pg.evaluate("toggleRet('pea')"); pg.click('#pea-r2-v'); pg.keyboard.type('7'); pg.evaluate("draw(true)")
+    assert pg.evaluate("document.activeElement.value") == '7' and pg.evaluate("S['pea-r2']") == 5
+    pg.keyboard.press('Escape'); assert pg.evaluate("[S['pea-r2'], document.getElementById('pea-r2-v').textContent]") == [5, '5%']
+    assert not errs, errs; ctx.close()
+
+@test
+def fire_display_rules(b):
+    ctx = new_context(b, FakeWorker())
+    ctx.add_init_script("localStorage.setItem('fire-sim-cop-eur-rate', JSON.stringify({ rate: 4300, savedAt: '2026-12-20T10:00:00Z' }));")
+    pg, errs = open_page(ctx, 'FIRE_SIM.html'); ev = pg.evaluate
+    # The last rate kept on the device is used without waiting for the live one (mock answers without a rate)
+    assert ev("COP_EUR") == 4300 and '4.300' in ev("document.getElementById('cop-rate-display').textContent")
+    # A typed value over / under the limit is cut with a message, never silently
+    ev("setTyped('cash', LIM.cash[1] + 50, 5)"); toast = ev("document.getElementById('save-toast').textContent")
+    assert ev("S.cash === LIM.cash[1]") and toast.startswith('Maximum is'), toast
+    ev("setTyped('cash', 30, 5)"); assert ev("document.getElementById('save-toast').textContent").startswith('Saved')
+    # Ages after the last simulated one are never claimed (Monte Carlo and break-even)
+    ev("Object.assign(S, { startAge: 46, 'mc-target': 95 }); draw(true); renderMonteCarlo(runMonteCarlo())")
+    end = ev("S.startAge + HORIZON - 1"); mc = ev("document.getElementById('mc-results').textContent")
+    assert f'Success to age {end}' in mc and '95' not in mc.split('%')[0], mc
+    ages = ev("[...document.querySelectorAll('#be-results .be-result-age')].map(e => parseInt(e.textContent.replace('Age ', '')))")
+    assert max(ages) <= end and ages[:3] == [75, 80, 85], ages
+    # 'Capital lasts' is as pessimistic as the worse of fixed returns and Monte Carlo; the % is next to it
+    ev("S['mc-target'] = 80; draw(true)")
+    paint = lambda last, ok: ev("([l, s]) => { lastsAge = l; mcLast = { success: s, target: 80, end: 89 }; paintLasts(); return ['sh-age', 'm-age'].map(i => document.getElementById(i).style.color); }", [last, ok])
+    g, w, d = ('var(--color-text-%s)' % c for c in ('success', 'warning', 'danger'))
+    assert paint(85, .9) == [g, g] and paint(85, .55) == [d, d] and paint(75, .9) == [w, w] and paint(65, .9) == [d, d] and paint(None, .75) == [w, w]
+    assert '75%' in ev("document.getElementById('sh-age').textContent")
+    # Table tabs follow the pension age; a negative return shows its sign; European numbers
+    ev("S.pensionAge = 65; for (let i = 1; i <= RET_N; i++) { S['pea-r'+i] = -3; S['cto-r'+i] = -3; } S['liv-r'] = 1.75; S.liv = S.av = S.per = 0; draw(true)")
+    assert ev("['tab-p3', 'tab-p4'].map(i => document.getElementById(i).textContent)") == ['Phase 3 (60–64)', 'Phase 4 (65+)']
+    assert ev("document.getElementById('m-passive').textContent").startswith('−€')
+    assert ev("[fmt(1024), fmtLabel('liv-r', 1.75), fmtLabel('pea-r1', -2.5)]") == ['1.024', '1,75%', '−2,5%']
+    assert not errs, errs; ctx.close()
+    # Phone: nothing in the break-even panel sticks out
+    ctx = new_context(b, FakeWorker()); pg = ctx.new_page(); pg.set_viewport_size({'width': 411, 'height': 784})
+    pg.goto('file://' + os.path.join(ROOT, 'FIRE_SIM.html')); pg.wait_for_timeout(500)
+    assert pg.evaluate("[...document.querySelectorAll('#be-results .be-result-card')].every(c => c.getBoundingClientRect().right <= document.querySelector('.be-panel').getBoundingClientRect().right)")
+    ctx.close()
+
+@test
+def fire_works_without_chart_library(b):
+    ctx = new_context(b, FakeWorker()); ctx.route('**/cdnjs.cloudflare.com/**', lambda r: r.abort())
+    pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(500)
+    pg.evaluate("S.pea = 100; step('pea', 5)")
+    assert json.loads(pg.evaluate("localStorage.getItem(LS_KEY)"))['S']['pea'] == 105, 'edit not saved without Chart.js'
+    assert pg.evaluate("document.querySelectorAll('#bd-body tr').length") == 44 and pg.is_visible('#chart-missing')
+    assert wait_until(pg, lambda: pg.query_selector('#mc-success')) and not errs, errs
+    ctx.close()
+
+@test
 def fire_live_cop_rate(b):
     ctx = new_context(b, FakeWorker())
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))

@@ -190,6 +190,7 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
 .met { background: var(--color-bg-secondary); border-radius: var(--radius-md); padding: 10px 12px; }
 .met .ml { font-size: 11px; color: var(--color-text-secondary); margin: 0 0 3px; }
 .met .mv { font-size: 18px; font-weight: 500; margin: 0; color: var(--color-text-primary); }
+.met .m-sub { font-size: 10px; color: var(--color-text-secondary); margin: 2px 0 0; }
 
 /* ═══════════════════════════════════════════════
    PHASE LABELS & PANELS
@@ -356,11 +357,12 @@ body { margin: 0; padding: 0; background: var(--color-bg-tertiary); color: var(-
 .mc-grid .row { justify-content: space-between; margin: 5px 0; }
 .mc-grid .row label { min-width: 0; }
 .mc-note { font-size: 10px; color: var(--color-text-tertiary); margin: 6px 0 0; }
-@media (max-width: 640px) { .mc-panel .be-results { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .be-panel .be-results, .mc-panel .be-results { grid-template-columns: 1fr 1fr; } }
 
 /* ═══════════════════════════════════════════════
    CHART & TABLE
 ═══════════════════════════════════════════════ */
+#chart-missing { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; font-size: 12px; color: var(--color-text-secondary); }
 .legend-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 4px; font-size: 12px; color: var(--color-text-secondary); }
 .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 .tab-bar  { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -584,7 +586,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
       <div class="sstat-sep"></div>
       <div class="sstat"><span class="sstat-label">🇫🇷🇨🇴 Total</span><span class="sstat-value" id="sh-total">—</span></div>
       <div class="sstat-sep"></div>
-      <div class="sstat"><span class="sstat-label">Capital lasts</span><span class="sstat-value" id="sh-age">—</span></div>
+      <div class="sstat"><span class="sstat-label">Capital lasts</span><span class="sstat-value" id="sh-age" title="Fixed returns · % of Monte Carlo futures that reach the target age"><span id="lasts-age">—</span><span id="lasts-mc"></span></span></div>
     </div>
     <div id="sticky-right">
       <button class="hdr-btn btn-drive" id="drive-save-btn" onclick="gdriveSave()" title="Save to Google Drive">☁ Save</button>
@@ -657,7 +659,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
       <div class="sub-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">CTO (AAPL + S&amp;P500)</span>
-          <span class="tax-tag tax-cto">31.4% PFU on gains</span>
+          <span class="tax-tag tax-cto">31,4% PFU on gains</span>
         </div>
         <p class="draw-age" id="da-cto"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('cto',-5)">−</button><span class="sval" id="cto-v">45K</span><button onclick="step('cto',5)">+</button></div></div>
@@ -671,12 +673,12 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
           </div>
           <p class="ret-sync-note" id="cto-sync-note" style="display:none">Copies the PEA periods — both are equities, a crash hits both.</p>
         </div>
-        <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">31.4% on realised gains. Principal tax-free.</p>
+        <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">31,4% on realised gains. Principal tax-free.</p>
       </div>
       <div class="sub-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">PEE</span>
-          <span class="tax-tag tax-pea">18.6% prélèvements sociaux on gains</span>
+          <span class="tax-tag tax-pea">18,6% prélèvements sociaux on gains</span>
         </div>
         <p class="draw-age" id="da-pee"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('pee',-5)">−</button><span class="sval" id="pee-v">95</span><button onclick="step('pee',5)">+</button></div></div>
@@ -686,7 +688,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
       <div class="sub-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">PEA (WPEA + DCAM)</span>
-          <span class="tax-tag tax-pea">18.6% prélèvements sociaux on gains</span>
+          <span class="tax-tag tax-pea">18,6% prélèvements sociaux on gains</span>
         </div>
         <p class="draw-age" id="da-pea"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('pea',-5)">−</button><span class="sval" id="pea-v">100K</span><button onclick="step('pea',5)">+</button></div></div>
@@ -706,7 +708,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
         <p class="draw-age" id="da-av"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('av',-1)">−</button><span class="sval" id="av-v">20K</span><button onclick="step('av',1)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('av-r',-0.5)">−</button><span class="sval" id="av-r-v">4%</span><button onclick="step('av-r',0.5)">+</button></div></div>
-        <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">After 8 yrs: €4 600/yr gains tax-free. Above: ~18% effective.</p>
+        <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">After 8 yrs: €4.600/yr gains tax-free. Above: ~18% effective.</p>
       </div>
       <div class="sub-card" style="margin-bottom:0">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
@@ -827,7 +829,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
     </div>
     <div style="text-align:right">
       <p style="font-size:11px;color:var(--color-text-tertiary);margin:0 0 2px">COP/EUR rate</p>
-      <p style="font-size:14px;font-weight:500;color:var(--color-text-secondary);margin:0" id="cop-rate-display">3 500</p>
+      <p style="font-size:14px;font-weight:500;color:var(--color-text-secondary);margin:0" id="cop-rate-display">3.500</p>
     </div>
   </div>
 
@@ -909,7 +911,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   <div class="metrics-panel">
     <p class="metrics-panel-title">📊 Summary</p>
     <div class="metrics" style="margin-top:0">
-      <div class="met"><p class="ml">Capital lasts until age</p><p class="mv" id="m-age">—</p></div>
+      <div class="met"><p class="ml">Capital lasts until age</p><p class="mv" id="m-age">—</p><p class="m-sub" id="m-age-mc"></p></div>
       <div class="met"><p class="ml">PEA+AV+CTO at lock-lift</p><p class="mv" id="m-atlock">—</p></div>
       <div class="met"><p class="ml">Drawn before lock ends</p><p class="mv" id="m-short">—</p></div>
     </div>
@@ -947,7 +949,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
 
   <!-- CHART -->
   <div class="legend-row" id="chart-legend"></div>
-  <div style="position:relative;width:100%;height:300px;margin-top:4px"><canvas id="chart"></canvas></div>
+  <div style="position:relative;width:100%;height:300px;margin-top:4px"><canvas id="chart"></canvas><p id="chart-missing" hidden>Chart unavailable — its library did not load. The numbers are correct; reload when online to see it.</p></div>
 
   <hr class="divider">
   <p class="section-title">Year-by-year breakdown</p>
@@ -956,8 +958,8 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
     <button class="tab-btn active" id="tab-all" onclick="showTab('all')">All years</button>
     <button class="tab-btn" id="tab-p1" onclick="showTab('p1')">Phase 1</button>
     <button class="tab-btn" id="tab-p2" onclick="showTab('p2')">Phase 2</button>
-    <button class="tab-btn" id="tab-p3" onclick="showTab('p3')">Phase 3 (60–64)</button>
-    <button class="tab-btn" id="tab-p4" onclick="showTab('p4')">Phase 4 (65+)</button>
+    <button class="tab-btn" id="tab-p3" onclick="showTab('p3')">Phase 3 (60–63)</button>
+    <button class="tab-btn" id="tab-p4" onclick="showTab('p4')">Phase 4 (64+)</button>
   </div>
   <div style="overflow-x:auto">
     <table class="bd">
@@ -1016,17 +1018,17 @@ const S = {
   spend3:1800, side3:200, partner3:0, retraite:400,
 };
 const LIM = {
-  pea:[0,200], av:[0,200], 'av-r':[0,10],
-  cto:[0,200], liv:[0,40], 'liv-r':[0,5], cash:[0,100],
+  pea:[0,500], av:[0,500], 'av-r':[0,10],
+  cto:[0,500], liv:[0,100], 'liv-r':[0,5], cash:[0,500],
   cop1:[10,500], 'cop1-r':[0,15], cop2:[10,1000], 'cop2-r':[0,15],
   cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[0,5], 'cop1-edo':[0,2000], 'cop1-edo-age':[46,90],
   'cop3-live':[0,1], 'cop3-age':[46,95], 'cop3-sell-age':[46,95], 'cop2-age':[46,95], 'cop3-rent':[0,3000], 'cop3-cost':[0,5000],
   'mc-target':[60,95], 'mc-eq':[0,40], 'mc-av':[0,20], 'mc-fondo':[0,30], 'mc-fx':[0,30], 'mc-infl':[0,5],
   salary:[0,8000], are2:[0,8000], areM:[0,24], areDelay:[0,6], lock:[0,10], infl:[0,6], startAge:[46,52], pensionAge:[62,67],
-  'pea-basis':[0,200], 'cto-basis':[0,200], per:[0,200], 'per-r':[0,10], 'cop-depr':[0,10],
-  pee:[0,200], 'pee-basis':[0,200],
-  partner1:[0,2000], spend2:[500,3000], side2:[0,3000], partner2:[0,2000],
-  spend3:[500,3000], side3:[0,1000], partner3:[0,2000], retraite:[0,1500],
+  'pea-basis':[0,500], 'cto-basis':[0,500], per:[0,500], 'per-r':[0,10], 'cop-depr':[0,10],
+  pee:[0,500], 'pee-basis':[0,500],
+  partner1:[0,2000], spend2:[500,6000], side2:[0,3000], partner2:[0,2000],
+  spend3:[500,6000], side3:[0,3000], partner3:[0,2000], retraite:[0,5000],
 };
 // Return-by-period: 9 buckets of 5 years cover the 44-year horizon (last bucket = years 41–44)
 const RET_N = 9, RET_LEN = 5, HORIZON = 44;
@@ -1142,12 +1144,12 @@ function loadState() {
   } catch(e) { console.warn('Load failed', e); return false; }
 }
 
-function showToast(msg) {
+function showToast(msg, ms = 2000) {
   const t = document.getElementById('save-toast');
   t.textContent = msg;
   t.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 /* ═══════════════════════════════════════════════
@@ -1239,6 +1241,7 @@ function captureSnapshot() {
   return { S: { ...S }, colChecks: getColChecks() };
 }
 function applySnapshot(snap) {
+  mcLast = null;   // other figures: the previous Monte Carlo result no longer applies
   p2Init.clear();
   migrateState(snap.S);
   // Phase-2 year keys depend on the departure age: drop the previous tab's so they don't leak in
@@ -1565,19 +1568,33 @@ function runMonteCarlo() {
   return { success: ok / MC_N, p10: q(0.1), p50: q(0.5), early: early / MC_N, target, end: S.startAge + HORIZON - 1 };
 }
 let mcTimer = null, mcLast = null;
+const mcClass = m => { const pc = Math.round(m.success * 100); return pc >= 85 ? 'ok' : pc >= 70 ? 'near' : 'low'; };
+// Colour of 'Capital lasts' (header and summary): the worse of the fixed-return age and Monte Carlo, so a green age
+// never sits above a 'Fragile' Monte Carlo. Neutral until this tab's first Monte Carlo result.
+let lastsAge = null;
+function paintLasts() {
+  const m = mcLast, order = ['ok', 'near', 'low'], age = !lastsAge || lastsAge > 80 ? 'ok' : lastsAge > 70 ? 'near' : 'low';
+  const cls = m && order[Math.max(order.indexOf(age), order.indexOf(mcClass(m)))];
+  const color = m ? { ok: 'var(--color-text-success)', near: 'var(--color-text-warning)', low: 'var(--color-text-danger)' }[cls] : 'var(--color-text-primary)';
+  ['sh-age', 'm-age'].forEach(id => { document.getElementById(id).style.color = color; });
+  const pc = m ? Math.round(m.success * 100) + '%' : '';
+  document.getElementById('lasts-mc').textContent = m ? ' · ' + pc : '';
+  document.getElementById('m-age-mc').textContent = m ? `${pc} of random futures reach ${Math.min(m.target, m.end)}` : '';
+}
 function scheduleMonteCarlo() {   // 1.000 runs: wait until the steppers settle
   clearTimeout(mcTimer);
   document.getElementById('mc-panel').classList.add('mc-busy');
-  mcTimer = setTimeout(() => { mcTimer = null; mcLast = runMonteCarlo(); renderMonteCarlo(mcLast); }, 350);
+  mcTimer = setTimeout(() => { mcTimer = null; mcLast = runMonteCarlo(); renderMonteCarlo(mcLast); paintLasts(); }, 350);
 }
 function renderMonteCarlo(m) {
-  const pc = Math.round(m.success * 100), cls = pc >= 85 ? 'ok' : pc >= 70 ? 'near' : 'low';
+  const pc = Math.round(m.success * 100), cls = mcClass(m);
+  const reach = Math.min(m.target, m.end);   // nothing is simulated after m.end: never claim a later age
   const ageTxt = a => a === Infinity ? 'Lasts past ' + m.end : 'Runs out at ' + a;
   const det = simulate().lastsUntil;
   const card = (c, label, val, sub, delta, dcls) => `<div class="be-result-card ${c}"><p class="be-result-age">${label}</p>
       <p class="be-result-amount">${val}</p><p class="be-result-sub">${sub}</p>${delta ? `<p class="be-result-delta ${dcls}">${delta}</p>` : ''}</div>`;
   document.getElementById('mc-results').innerHTML =
-    card('be-' + cls, 'Success to age ' + m.target, `<span id="mc-success">${pc}%</span>`, `of futures last to ${m.target}`, pc >= 85 ? '✓ Comfortable' : pc >= 70 ? 'Some margin' : 'Fragile', cls) +
+    card('be-' + cls, 'Success to age ' + reach, `<span id="mc-success">${pc}%</span>`, `of futures last to ${reach}` + (m.target > m.end ? ' (end of the simulation)' : ''), pc >= 85 ? '✓ Comfortable' : pc >= 70 ? 'Some margin' : 'Fragile', cls) +
     card('', 'Bad case (P10)', ageTxt(m.p10), '1 future in 10 is worse') +
     card('', 'Median (P50)', ageTxt(m.p50), 'Fixed returns: ' + (det === null ? 'past ' + m.end : det)) +
     card('', 'Early PEA/AV/CTO', Math.round(m.early * 100) + '%', 'of futures break the lock');
@@ -1605,6 +1622,7 @@ function findBreakEven(targetAge) {
 function updateBreakEven() {
   const ages = getP2Ages();
   const currentAvg = ages.length > 0 ? ages.reduce((s,a) => s+S[`p2i_${a}`], 0) / ages.length : S.side2;
+  const end = S.startAge + HORIZON - 1;   // last simulated age: never claim a later one
   let html = '';
   [75, 80, 85, 90].forEach(target => {
     const needed = findBreakEven(target);
@@ -1623,7 +1641,7 @@ function updateBreakEven() {
       amountHtml='<p class="be-result-amount">€'+fmt(needed)+' <span style="font-size:12px;font-weight:400">/mo</span></p>';
     }
     html += `<div class="be-result-card ${cardCls}">
-      <p class="be-result-age">Age ${target}</p>${amountHtml}
+      <p class="be-result-age">Age ${Math.min(target, end)}${target > end ? ' (end)' : ''}</p>${amountHtml}
       <p class="be-result-sub">avg side income needed</p>
       <p class="be-result-delta ${deltaCls}">${deltaTxt}</p>
     </div>`;
@@ -1634,7 +1652,9 @@ function updateBreakEven() {
 /* ═══════════════════════════════════════════════
    UTILITY FUNCTIONS
 ═══════════════════════════════════════════════ */
-const fmt      = n => new Intl.NumberFormat('fr-FR').format(Math.round(Math.abs(n)));
+const fmt      = n => new Intl.NumberFormat('de-DE').format(Math.round(Math.abs(n)));   // €1.234 — drops the sign
+const fmtSgn   = n => (Math.round(n) < 0 ? '−' : '') + '€' + fmt(n);
+const dec      = v => String(v).replace('.', ',').replace('-', '−');                      // 1.75 → 1,75
 const fmtK     = n => '€' + fmt(n/1000) + 'K';
 const fmtBurn  = n => n <= 0 ? 'Surplus' : '€' + fmt(n) + '/mo';
 const burnColor= n => n <= 0 ? 'var(--color-text-success)' : 'var(--color-text-primary)';
@@ -1654,15 +1674,15 @@ const getP2Ages = () => { const a=[],sa=S.startAge; for(let i=sa+1;i<=59;i++) a.
 function fmtLabel(k, v) {
   if (k === 'lock')    return v + ' yr' + (v !== 1 ? 's' : '');
   if (k === 'startAge' || k === 'pensionAge') return 'Age ' + v;
-  if (k === 'cop-depr') return v + '%';
+  if (k === 'cop-depr') return dec(v) + '%';
   if (k === 'areM' || k === 'areDelay') return v + ' mo';
-  if (/-r\d$/.test(k)) return (v < 0 ? '−' + Math.abs(v) : v) + '%';
-  if (/-(r)$/.test(k) || k === 'infl') return v + '%';
+  if (/-r\d$/.test(k)) return dec(v) + '%';
+  if (/-(r)$/.test(k) || k === 'infl') return dec(v) + '%';
   if (['cop1','cop2','cop3','cop4'].includes(k)) return fmt(v) + 'M';
   if (k === 'cop1-edo') return fmt(v) + 'K';
   if (['mc-target','cop3-age','cop3-sell-age','cop2-age'].includes(k)) return 'Age ' + v;
   if (k === 'cop3-cost') return fmt(v) + 'K';
-  if (k.startsWith('mc-')) return v + '%';
+  if (k.startsWith('mc-')) return dec(v) + '%';
   if (k === 'cop1-edo-age') return 'Age ' + v;
   return fmt(v);
 }
@@ -1671,14 +1691,14 @@ function ensureP2Year(age) {
   if (p2Init.has(age)) return;
   // If values were already restored from storage, just register the age and set limits
   if (`p2s_${age}` in S && `p2i_${age}` in S) {
-    LIM[`p2s_${age}`] = [500,3000]; LIM[`p2i_${age}`] = [0,3000];
+    LIM[`p2s_${age}`] = [500,6000]; LIM[`p2i_${age}`] = [0,3000];
     p2Init.add(age);
     return;
   }
   const from = [...p2Init].sort((a,b)=>a-b)[0] ?? null;
   S[`p2s_${age}`] = from ? S[`p2s_${from}`] : 1800;
   S[`p2i_${age}`] = from ? S[`p2i_${from}`] : 200;
-  LIM[`p2s_${age}`] = [500,3000]; LIM[`p2i_${age}`] = [0,3000];
+  LIM[`p2s_${age}`] = [500,6000]; LIM[`p2i_${age}`] = [0,3000];
   p2Init.add(age);
 }
 function ensureAllP2() { getP2Ages().forEach(ensureP2Year); }
@@ -1740,7 +1760,7 @@ function buildRetUI() {
     }
     const c = cagr(a)*100, el = document.getElementById(a+'-cagr');
     if (el) {
-      el.textContent = (c < 0 ? '−' : '') + Math.abs(c).toFixed(1) + '%/yr avg';
+      el.textContent = dec(c.toFixed(1)) + '%/yr avg';
       el.style.color = c < 0 ? 'var(--color-text-danger)' : '';
     }
   });
@@ -1913,10 +1933,9 @@ function updateStickyHeader(frTotal, totCopEur, grandTotal, depleteAge) {
   document.getElementById('sh-fr').textContent    = '€' + fmt(frTotal/1000) + 'K';
   document.getElementById('sh-col').textContent   = '€' + fmt(totCopEur/1000) + 'K';
   document.getElementById('sh-total').textContent = '€' + fmt(grandTotal/1000) + 'K';
-  const ageEl = document.getElementById('sh-age');
-  ageEl.textContent = depleteAge ? 'Age ' + depleteAge : 'Past ' + (S.startAge + HORIZON - 1);
-  ageEl.style.color = !depleteAge || depleteAge > 80 ? 'var(--color-text-success)'
-    : depleteAge > 70 ? 'var(--color-text-warning)' : 'var(--color-text-danger)';
+  document.getElementById('lasts-age').textContent = depleteAge ? 'Age ' + depleteAge : 'Past ' + (S.startAge + HORIZON - 1);
+  lastsAge = depleteAge;
+  paintLasts();
 }
 
 /* ═══════════════════════════════════════════════
@@ -1924,6 +1943,7 @@ function updateStickyHeader(frTotal, totCopEur, grandTotal, depleteAge) {
 ═══════════════════════════════════════════════ */
 // silent = programmatic redraw (page open, rate update, cloud load): saves without the toast
 function draw(silent) {
+  const typing = pauseEdit();
   ensureAllP2();
   buildPh2UI();
   buildRetUI();
@@ -2004,11 +2024,11 @@ function draw(silent) {
   const passive  = pea*peaR + pee*peaR + av*avR + cto*ctoR + liv*livR + per*perR;
   const avgRet   = frTotal > 0 ? (passive/frTotal*100) : 0;
   document.getElementById('fr-total-eur').textContent    = '€' + fmt(frTotal/1000) + 'K';
-  document.getElementById('fr-total-sub').textContent    = 'Weighted avg return: ' + avgRet.toFixed(1) + '%  ·  Passive income: €' + fmt(passive) + '/yr';
+  document.getElementById('fr-total-sub').textContent    = 'Weighted avg return: ' + dec(avgRet.toFixed(1)) + '%  ·  Passive income: ' + fmtSgn(passive) + '/yr';
   document.getElementById('fr-total-cop').textContent    = '≈ ' + fmt(Math.round((frTotal*COP_EUR)/1e6)) + 'M COP  (at COP/EUR ≈ ' + fmt(Math.round(COP_EUR)) + ')';
   document.getElementById('fr-header-total').textContent = '€' + fmt(frTotal/1000) + 'K';
-  document.getElementById('avg-ret').textContent         = avgRet.toFixed(1) + '%';
-  document.getElementById('m-passive').textContent       = '€' + fmt(passive) + '/yr';
+  document.getElementById('avg-ret').textContent         = dec(avgRet.toFixed(1)) + '%';
+  document.getElementById('m-passive').textContent       = fmtSgn(passive) + '/yr';
 
   // ── Grand total ──
   const grandTotalEur = frTotal + totCopEur;
@@ -2024,10 +2044,12 @@ function draw(silent) {
     '  ·  spending: €' + fmt(S[`p2s_${sa+1}`] ?? 1800) + '/mo (same as age ' + (sa+1) + ')';
   document.getElementById('ph3-label').textContent = S.pensionAge > 60 ? `Phase 3 — Winding down: age 60–${S.pensionAge-1}` : 'Phase 3 — none (pension from 60)';
   document.getElementById('ph4-label').textContent = `Phase 4 — Retirement: age ${S.pensionAge}+`;
+  document.getElementById('tab-p3').textContent = S.pensionAge > 60 ? `Phase 3 (60–${S.pensionAge-1})` : 'Phase 3';
+  document.getElementById('tab-p4').textContent = `Phase 4 (${S.pensionAge}+)`;
   document.getElementById('apt-note-ph3').textContent = aptPhaseNote(60, S.pensionAge - 1, S.spend2);
   document.getElementById('apt-note-ph4').textContent = aptPhaseNote(S.pensionAge, Infinity, S.spend3);
   document.getElementById('pension-note').textContent = `French pension (base + complementary, net) from age ${S.pensionAge}, in today's euros`;
-  document.getElementById('per-note').textContent = `Locked until age ${S.pensionAge} (pension age), never drawn early. Gains ~18.6% at exit (approximation).`;
+  document.getElementById('per-note').textContent = `Locked until age ${S.pensionAge} (pension age), never drawn early. Gains ~18,6% at exit (approximation).`;
   document.getElementById('lock-info').innerHTML =
     '<strong>PEA, AV and CTO</strong> locked until age <strong>'+(sa+lockYrs)+'</strong>. Cash, Livrets, PEE and the 🇨🇴 Fondo available from day one.';
 
@@ -2057,8 +2079,6 @@ function draw(silent) {
   document.getElementById('m-atlock').textContent = fmtK(sim.atLock ?? (pea+av+cto));
   const mAge = document.getElementById('m-age');
   mAge.textContent = depleteAge ? String(depleteAge) : 'Past ' + (sa + HORIZON - 1);
-  mAge.style.color = !depleteAge||depleteAge>80 ? 'var(--color-text-success)'
-    : depleteAge>70 ? 'var(--color-text-warning)' : 'var(--color-text-danger)';
   const mShort = document.getElementById('m-short');
   if (sim.earlyYears.length) {
     // Cash + Livrets ran out before the lock ends: PEA/AV/CTO had to be used early
@@ -2085,8 +2105,12 @@ function draw(silent) {
     if (colIn(e.id))
       datasets.push({label:'🇨🇴 '+e.label, data:sim.hist.col[e.id], borderColor:e.chartColor, backgroundColor:e.chartBg, fill:true, tension:0.35, pointRadius:0, borderWidth:2, borderDash:[5,3]});
   });
+  const noChart = typeof Chart === 'undefined';   // library not loaded: everything else must still draw and save
+  document.getElementById('chart-missing').hidden = !noChart;
   const sameSeries = chart && chart.data.datasets.map(d => d.label).join() === datasets.map(d => d.label).join();
-  if (sameSeries) {
+  if (noChart) {
+    console.warn('Chart.js not loaded');
+  } else if (sameSeries) {
     chart.data.labels = labels;
     datasets.forEach((d, i) => { chart.data.datasets[i].data = d.data; });
     chart.update('none');
@@ -2099,11 +2123,11 @@ function draw(silent) {
       interaction:{mode:'index', intersect:false},
       plugins:{
         legend:{display:false},
-        tooltip:{callbacks:{label: ctx => ' '+ctx.dataset.label+': €'+new Intl.NumberFormat('fr-FR').format(ctx.parsed.y)+'K'}}
+        tooltip:{callbacks:{label: ctx => ' '+ctx.dataset.label+': €'+fmt(ctx.parsed.y)+'K'}}
       },
       scales:{
         x:{ticks:{autoSkip:true, maxTicksLimit:10, font:{size:11}, color:tc}, grid:{display:false}},
-        y:{ticks:{callback: v=>'€'+v+'K', font:{size:11}, color:tc}, grid:{color:gc}}
+        y:{ticks:{callback: v=>'€'+fmt(v)+'K', font:{size:11}, color:tc}, grid:{color:gc}}
       }
     }
   });
@@ -2114,6 +2138,7 @@ function draw(silent) {
   updateBreakEven();
   scheduleMonteCarlo();
   saveState(silent);
+  resumeEdit(typing);
 }
 
 /* ═══════════════════════════════════════════════
@@ -2179,7 +2204,7 @@ const LS_RATE_KEY = 'fire-sim-cop-eur-rate';
 function updateRateBadge() {
   const el = document.getElementById('cop-rate-badge');
   const display = document.getElementById('cop-rate-display');
-  const rate = Math.round(COP_EUR).toLocaleString('fr-FR');
+  const rate = fmt(COP_EUR);
   if (display) display.textContent = rate + (copEurSavedAt ? '' : ' · fallback');
   if (copEurSavedAt) {
     const d = new Date(copEurSavedAt);
@@ -2194,6 +2219,15 @@ function updateRateBadge() {
     el.textContent = 'COP/EUR ' + rate + ' · fallback';
     el.title = 'Using fallback rate — live fetch unavailable';
   }
+}
+
+// Last live rate kept on this device: used from the first paint, until (or if) the live one arrives
+function useCachedRate() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LS_RATE_KEY));
+    if (parsed?.rate > 0) { COP_EUR = parsed.rate; copEurSavedAt = parsed.savedAt || null; }
+  } catch(e) { /* corrupted cache — ignore */ }
+  updateRateBadge();
 }
 
 async function fetchCopEurRate() {
@@ -2217,21 +2251,7 @@ async function fetchCopEurRate() {
   } catch(e) {
     console.warn('[COP/EUR] Live fetch failed:', e.message);
   }
-  // Fallback: try last cached rate from localStorage
-  try {
-    const cached = localStorage.getItem(LS_RATE_KEY);
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      if (parsed.rate && parsed.rate > 0) {
-        COP_EUR = parsed.rate;
-        copEurSavedAt = parsed.savedAt || null;
-        updateRateBadge();
-        draw(true); // redraw with cached rate
-        return;
-      }
-    }
-  } catch(e) { /* corrupted cache — ignore */ }
-  // Final fallback: hardcoded 3500, no savedAt set
+  // Offline: the cached rate (useCachedRate, at start) or the hardcoded 3500 stays in use
   updateRateBadge();
 }
 
@@ -2257,7 +2277,7 @@ function mgToggle(id) {
 function mgSummaries() {
   const set = (id, t) => { const el = document.getElementById('mg-' + id + '-sum'); if (el) el.textContent = t; };
   set('lock', fmtLabel('lock', S.lock));
-  set('infl', S.infl + '%');
+  set('infl', fmtLabel('infl', S.infl));
   set('age', 'Age ' + S.startAge);
   set('ph1', eur(S.salary) + ' · ' + S.areM + ' mo');
   set('ph3', eur(S.spend2) + '/mo' + (aptPhaseNote(60, S.pensionAge - 1, null) ? ' 🏠' : ''));
@@ -2295,30 +2315,49 @@ function parseTyped(txt) {
 function setTyped(k, v, stepSize) {
   if (!Number.isFinite(v)) return false;
   const [lo, hi] = LIM[k] || [0, 1e9];
+  const typed = v;
   v = Math.min(hi, Math.max(lo, v));
+  const cut = v !== typed;
   v = Number.isInteger(stepSize) ? Math.round(v) : Math.round(v * 100) / 100;
   S[k] = v;
   draw();
+  if (cut) showToast(`${typed > hi ? 'Maximum' : 'Minimum'} is ${fmtLabel(k, v)} — saved ${fmtLabel(k, v)}`, 5000);   // never cut a value silently
   return true;
 }
 function visibleSvals() {
   return [...document.querySelectorAll('.stepper .sval')].filter(e => e.offsetParent !== null && e.id.endsWith('-v'));
 }
-function editSval(sval) {
+// draw() rebuilds the Phase 2 and return-by-period rows. If a value is being typed there (cloud data or the live
+// rate arriving just after opening), the half-typed text must not be saved: close it without saving, reopen it after.
+let openEdit = null;   // { k, inp, cancel } while a value is being typed
+function pauseEdit() {
+  const e = openEdit;
+  if (!e || !e.inp.closest('#ph2-container, #pea-ret-rows, #cto-ret-rows')) return null;
+  const kept = { k: e.k, text: e.inp.value, from: e.inp.selectionStart, to: e.inp.selectionEnd };
+  e.cancel();
+  return kept;
+}
+function resumeEdit(kept) {
+  const sval = kept && document.getElementById(kept.k + '-v');
+  if (sval && sval.offsetParent !== null) editSval(sval, kept);
+}
+function editSval(sval, kept) {
   if (!sval || sval.querySelector('input')) return;
   const k = sval.id.slice(0, -2);
   if (!(k in S)) return;
   const size = stepOf(sval);
   const inp = document.createElement('input');
   inp.className = 'sval-in'; inp.type = 'text'; inp.inputMode = 'decimal'; inp.enterKeyHint = 'done';
-  inp.autocomplete = 'off'; inp.value = String(S[k]).replace('.', ',');
+  inp.autocomplete = 'off'; inp.value = kept ? kept.text : String(S[k]).replace('.', ',');
   sval.style.width = sval.getBoundingClientRect().width + 'px';   // keep the box size while typing
   sval.textContent = ''; sval.appendChild(inp);
-  inp.focus(); inp.select();
-  setTimeout(() => { try { inp.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); } catch (_) {} }, 300);   // above the keypad
+  inp.focus();
+  if (kept) inp.setSelectionRange(kept.from, kept.to); else inp.select();
+  if (!kept) setTimeout(() => { try { inp.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); } catch (_) {} }, 300);   // above the keypad
   let done = false;
   const finish = (commit, jump) => {
     if (done) return; done = true;
+    openEdit = null;
     sval.style.width = '';
     const list = visibleSvals(), i = list.indexOf(sval);
     const nextId = jump ? list[i + jump]?.id : null;
@@ -2333,6 +2372,7 @@ function editSval(sval) {
     else if (e.key === 'Tab') { e.preventDefault(); finish(true, e.shiftKey ? -1 : 1); }
   });
   inp.addEventListener('blur', () => finish(true));
+  openEdit = { k, inp, cancel: () => finish(false) };
 }
 document.addEventListener('click', e => {
   const sval = e.target.closest?.('.stepper .sval');
@@ -2371,7 +2411,8 @@ ensureAllP2();
 loadState();
 if (!scenarios.every(Boolean)) loadTabs({});   // first visit on this device: three tabs with the defaults
 initPhone();
-draw(true);       // first render with fallback rate (instant)
+useCachedRate();
+draw(true);       // first render with the cached rate (instant)
 fetchCopEurRate(); // async: updates rate + redraws when ready
 cloudLoad();
 </script>
