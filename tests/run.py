@@ -2047,6 +2047,69 @@ def fire_chart_per_tab(b):
     assert not errs, errs; ctx.close()
 
 @test
+def fire_early_edit_keeps_newer_cloud_data(b):
+    # Regression (Dec 2026): an edit made before the cloud answered uploaded this device's whole (older) copy and wiped
+    # newer changes from another device. Only what was edited here may go on top of the cloud's copy.
+    W = FakeWorker()
+    with Server() as srv:
+        lap, tab = new_context(b, W), new_context(b, W)
+        def openp(ctx, wait=True):
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(srv.base + 'FIRE_SIM.html')
+            if wait: assert wait_until(pg, lambda: pg.evaluate('cloudReady'))
+            return pg, errs
+        pg, _ = openp(lap); pg.evaluate("S.pea = 100; S.cto = 20; S.liv = 5; draw(); cloudSave()"); assert wait_until(pg, lambda: W.posted('fire-sim'))
+        t, _ = openp(tab); t.wait_for_timeout(200); assert t.evaluate("S.cto") == 20; t.close()   # the tablet has this copy
+        # Meanwhile the laptop changes Today and RCC
+        pg.evaluate("S.cto = 77; S.p2s_50 = 2345; draw(); switchScenTab(1); S.pea = 150; draw(); cloudSave()")
+        assert wait_until(pg, lambda: W.posted('fire-sim')['scenarios'][1]['snap']['S']['pea'] == 150); pg.close()
+        # The tablet opens with a slow cloud and is edited first: Livrets, departure age and a Colombian switch in Today
+        hold = []
+        tab.route('**/' + WORKER_HOST + '/data/fire-sim', lambda r: hold.append(r) if r.request.method == 'GET' else W.handle(r))
+        t, errs = openp(tab, wait=False); assert wait_until(t, lambda: hold)
+        t.evaluate("S.liv = 9; draw(); step('startAge', 1); applyColChecks({ cop1: true }); draw()")
+        assert t.evaluate("[S.cto, editedBeforeCloud, cloudReady]") == [20, True, False]
+        [W.handle(r) for r in hold]; hold.clear()
+        assert wait_until(t, lambda: t.evaluate("cloudReady && S.cto === 77")), 'newer cloud value lost on screen'
+        assert t.evaluate("[S.liv, S.startAge, colOn('cop1'), S.p2s_50, activeScenario]") == [9, 47, True, 2345, 0]
+        assert wait_until(t, lambda: W.posted('fire-sim')['S'].get('liv') == 9, 10)
+        c = W.posted('fire-sim'); today, rcc = c['scenarios'][0]['snap'], c['scenarios'][1]['snap']
+        assert [today['S'][k] for k in ('cto', 'liv', 'startAge', 'p2s_50')] == [77, 9, 47, 2345] and today['colChecks']['cop1'], today
+        assert rcc['S']['pea'] == 150 and rcc['S']['liv'] != 9, 'the other tab must keep the cloud version'
+        assert not errs, errs
+        # An early edit in RCC only touches RCC, and the page stays on that tab
+        t.close(); t, errs = openp(tab, wait=False); assert wait_until(t, lambda: hold)
+        t.evaluate("switchScenTab(1); S.av = 33; draw()"); [W.handle(r) for r in hold]
+        assert wait_until(t, lambda: W.posted('fire-sim')['scenarios'][1]['snap']['S']['av'] == 33, 10)
+        c = W.posted('fire-sim'); assert c['activeScenario'] == 1 and c['scenarios'][1]['snap']['S']['pea'] == 150
+        assert c['scenarios'][0]['snap']['S']['cto'] == 77 and c['scenarios'][0]['snap']['S']['av'] != 33
+        assert not errs, errs; lap.close(); tab.close()
+
+@test
+def fire_summary_net_burn_and_wording(b):
+    ctx = new_context(b, FakeWorker()); pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(500); ev = pg.evaluate
+    num = lambda i: float(ev("i => document.getElementById(i).textContent", i).replace('.', '').replace('−', '-').replace('€', '').replace('/mo', '').replace('+', ''))
+    # Net burn of phases 3 and 4 = spending − income − real return on the French capital LEFT when the phase starts
+    ev("""() => { Object.assign(S, { startAge: 50, pensionAge: 64, infl: 2, cto: 0, pee: 0, av: 0, liv: 0, cash: 0, per: 0, pea: 300, 'pea-basis': 300, areM: 0, lock: 2,
+        partner1: 0, partner2: 0, partner3: 0, spend2: 1500, side2: 100, spend3: 1500, side3: 0, retraite: 600 });
+        for (let i = 1; i <= RET_N; i++) S['pea-r' + i] = 5; ensureAllP2(); applyColChecks({}); getP2Ages().forEach(a => { S['p2s_' + a] = 1200; S['p2i_' + a] = 0; }); draw(true); }""")
+    rows = ev("simulate().rows.map(r => r.total)")
+    for id_, age, spend, inc in (('m-burn2', 60, 1500, 100), ('m-burn3', 64, 1500, 600)):
+        cap = rows[age - 50 - 1] / 1.02 ** (age - 50)
+        assert abs(num(id_) - (spend - inc - cap * 0.03 / 12)) <= 3, (id_, num(id_), spend - inc - cap * 0.03 / 12)
+        assert f'{round(cap / 1000)}K left at {age}' in ev("i => document.getElementById(i + '-cap').textContent", id_)
+    # 'Money runs out at X' = first year not fully paid; the last paid one is X − 1
+    last = ev("simulate().lastsUntil"); assert last and ev("document.getElementById('m-age').textContent") == str(last)
+    assert ev("document.getElementById('m-age-paid').textContent") == f'Last year fully paid: {last - 1}'
+    assert ev(f"(a => {{ const r = simulate().rows; return [r[a - 50].shortfall > 1, r[a - 51].shortfall] }})({last})") == [True, 0]
+    ev("S.pea = 0; draw(true)"); assert ev("document.getElementById('m-age-paid').textContent") == 'Not even the first year is fully paid'
+    ev("S.pea = 500; S.spend2 = S.spend3 = 500; draw(true)"); assert ev("document.getElementById('m-age-paid').textContent") == ''
+    # Order during the lock is explained; no pension age before the legal one
+    assert 'before 52' in ev("document.getElementById('order-note').textContent")
+    ev("S.lock = 0; draw(true)"); assert 'While locked' not in ev("document.getElementById('order-note').textContent")
+    ev("setTyped('pensionAge', 62, 1)"); assert ev("S.pensionAge") == 64
+    assert not errs, errs; ctx.close()
+
+@test
 def fire_live_cop_rate(b):
     ctx = new_context(b, FakeWorker())
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))

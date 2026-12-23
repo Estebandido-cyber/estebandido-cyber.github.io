@@ -593,7 +593,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
       <div class="sstat-sep"></div>
       <div class="sstat"><span class="sstat-label">🇫🇷🇨🇴 Total</span><span class="sstat-value" id="sh-total">—</span></div>
       <div class="sstat-sep"></div>
-      <div class="sstat"><span class="sstat-label">Capital lasts</span><span class="sstat-value" id="sh-age" title="Fixed returns · % of Monte Carlo futures that reach the target age"><span id="lasts-age">—</span><span id="lasts-mc"></span></span></div>
+      <div class="sstat"><span class="sstat-label"><span>Runs out at</span></span><span class="sstat-value" id="sh-age" title="First year the money no longer covers (fixed returns) · % of Monte Carlo futures that pass the target age"><span id="lasts-age">—</span><span id="lasts-mc"></span></span></div>
     </div>
     <div id="sticky-right">
       <button class="hdr-btn btn-drive" id="drive-save-btn" onclick="gdriveSave()" title="Save to Google Drive">☁ Save</button>
@@ -919,14 +919,14 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   <div class="metrics-panel">
     <p class="metrics-panel-title">📊 Summary</p>
     <div class="metrics" style="margin-top:0">
-      <div class="met"><p class="ml">Capital lasts until age</p><p class="mv" id="m-age">—</p><p class="m-sub" id="m-age-mc"></p></div>
+      <div class="met"><p class="ml">Money runs out at age</p><p class="mv" id="m-age">—</p><p class="m-sub" id="m-age-paid"></p><p class="m-sub" id="m-age-mc"></p></div>
       <div class="met"><p class="ml">PEA+AV+CTO at lock-lift</p><p class="mv" id="m-atlock">—</p></div>
       <div class="met"><p class="ml">Drawn before lock ends</p><p class="mv" id="m-short">—</p></div>
     </div>
     <div class="metrics" style="margin-top:8px;margin-bottom:0">
       <div class="met"><p class="ml">Net burn phase 2 (avg/mo)</p><p class="mv" id="m-burn1">—</p></div>
-      <div class="met"><p class="ml">Net burn phase 3</p><p class="mv" id="m-burn2">—</p></div>
-      <div class="met"><p class="ml">Net burn phase 4 (pension)</p><p class="mv" id="m-burn3">—</p></div>
+      <div class="met"><p class="ml">Net burn phase 3</p><p class="mv" id="m-burn2">—</p><p class="m-sub" id="m-burn2-cap"></p></div>
+      <div class="met"><p class="ml">Net burn phase 4 (pension)</p><p class="mv" id="m-burn3">—</p><p class="m-sub" id="m-burn3-cap"></p></div>
     </div>
   </div>
 
@@ -1040,7 +1040,8 @@ const LIM = {
   cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[0,5], 'cop1-edo':[0,2000], 'cop1-edo-age':[46,90],
   'cop3-live':[0,1], 'cop3-age':[46,95], 'cop3-sell-age':[46,95], 'cop2-age':[46,95], 'cop3-rent':[0,3000], 'cop3-cost':[0,5000],
   'mc-target':[60,95], 'mc-eq':[0,40], 'mc-av':[0,20], 'mc-fondo':[0,30], 'mc-fx':[0,30], 'mc-infl':[0,5], 'chart-fut':[0,1],
-  salary:[0,8000], are2:[0,8000], areM:[0,24], areDelay:[0,6], lock:[0,10], infl:[0,6], startAge:[46,52], pensionAge:[62,67],
+  salary:[0,8000], are2:[0,8000], areM:[0,24], areDelay:[0,6], lock:[0,10], infl:[0,6], startAge:[46,52], pensionAge:[64,67],   // 64 = legal age from the 1969 generation on
+ 
   'pea-basis':[0,500], 'cto-basis':[0,500], per:[0,500], 'per-r':[0,10], 'cop-depr':[0,10],
   pee:[0,500], 'pee-basis':[0,500],
   partner1:[0,2000], spend2:[500,6000], side2:[0,3000], partner2:[0,2000],
@@ -1179,6 +1180,30 @@ const CLOUD = LifeSync.cloud('fire-sim');
 let cfSaveTimer = null;
 let cloudReady = false;          // true once cloudLoad() has finished (loaded, failed or nothing to load)
 let editedBeforeCloud = false;   // the owner edited before the cloud answered: keep and upload that edit
+let tabsAtOpen = null;           // the three tabs as opened on this device, to know what was edited meanwhile
+
+function tabsCopy() {
+  syncActiveTab();
+  return JSON.parse(JSON.stringify({ active: activeScenario, tabs: scenarios.map(t => t.snap) }));
+}
+// What the owner changed since the page opened: only these values go on top of the cloud's copy, which may be newer
+// than this device's. Phase 2 years that a new departure age created are 'added': the cloud's own value wins.
+function earlyEdits() {
+  const now = tabsCopy(), out = { active: now.active, values: [] };
+  now.tabs.forEach((t, i) => ['S', 'colChecks'].forEach(part => {
+    const was = tabsAtOpen?.tabs[i]?.[part] || {};
+    Object.keys(t[part]).forEach(k => { if (t[part][k] !== was[k]) out.values.push({ i, part, k, v: t[part][k], added: !(k in was) }); });
+  }));
+  return out;
+}
+function applyEarlyEdits(edits) {
+  edits.values.forEach(({ i, part, k, v, added }) => {
+    const to = scenarios[i].snap[part];
+    if (!added || to[k] === undefined) to[k] = v;
+  });
+  activeScenario = edits.active;   // stay on the tab being edited
+  applySnapshot(scenarios[activeScenario].snap);
+}
 
 function cfStatus(type) {
   const bar  = document.getElementById('cf-status-bar');
@@ -1233,13 +1258,15 @@ LifeSync.onLeave(() => { if (cfSaveTimer) { clearTimeout(cfSaveTimer); cfSaveTim
 async function cloudLoad() {
   try {
     const p = await CLOUD.get();
-    if (!p || !p.S || editedBeforeCloud) return;   // early edit: finally{} uploads it instead
+    if (!p || !p.S) return;   // nothing in the cloud: finally{} uploads an early edit
+    const edits = editedBeforeCloud ? earlyEdits() : null;
     cloudReady = true;
     p2Init.clear();
     migrateState(p.S);
     Object.keys(p.S).forEach(k => { S[k] = p.S[k]; if (!(k in LIM)) LIM[k] = [0, 1e9]; });
     applyColChecks(p.colChecks);
     loadTabs(p);
+    if (edits) applyEarlyEdits(edits);
     saveState(true);
     draw(true);
     cfStatus('ok');
@@ -1586,7 +1613,7 @@ function runMonteCarlo() {
 }
 let mcTimer = null, mcLast = null;
 const mcClass = m => { const pc = Math.round(m.success * 100); return pc >= 85 ? 'ok' : pc >= 70 ? 'near' : 'low'; };
-// Colour of 'Capital lasts' (header and summary): the worse of the fixed-return age and Monte Carlo, so a green age
+// Colour of 'Runs out at' (header and summary): the worse of the fixed-return age and Monte Carlo, so a green age
 // never sits above a 'Fragile' Monte Carlo. Neutral until this tab's first Monte Carlo result.
 let lastsAge = null;
 function paintLasts() {
@@ -1622,7 +1649,7 @@ function renderMonteCarlo(m) {
 // income, year by year (null = whole horizon)
 function shadowRun(p2Extra) { return simulate(p2Extra).lastsUntil; }
 
-// Same verdict as 'Capital lasts': the plan as entered either passes targetAge or not (never an average: income
+// Same verdict as 'Runs out at': the plan as entered either passes targetAge or not (never an average: income
 // earned late helps less). Returns { ok, amount } in €/month over every Phase 2 year, steps of €10:
 // ok → how much less he could earn (null = passes with no side income at all); not ok → how much more is needed
 // (null = not even €10.000 more).
@@ -2009,7 +2036,8 @@ function draw(silent) {
   badge.style.borderColor  = activeCount > 0 ? 'var(--teal-border)'        : 'var(--amb-border)';
   document.getElementById('order-note').innerHTML =
     'Withdrawal order: <strong>Cash → Livrets → CTO → PEE → PEA → AV → PER (from ' + S.pensionAge + ')' +
-    (colIn('cop1') ? ' → 🇨🇴 Fondo' : '') + '</strong>';
+    (colIn('cop1') ? ' → 🇨🇴 Fondo' : '') + '</strong>' +
+    (S.lock > 0 ? `<br><span>While locked (before ${S.startAge + S.lock}): <strong>Cash → Livrets → PEE${colIn('cop1') ? ' → 🇨🇴 Fondo' : ''}</strong>, then CTO → PEA → AV only if those run out (early).</span>` : '');
 
   // ── Colombian asset cards & totals ──
   const copEntries = activeColEntries.map(e => ({ id:e.id, amtM:S[e.id], rD:S[e.id+'-r']/100 }));   // included only
@@ -2097,31 +2125,43 @@ function draw(silent) {
   document.getElementById('lock-info').innerHTML =
     '<strong>PEA, AV and CTO</strong> locked until age <strong>'+(sa+lockYrs)+'</strong>. Cash, Livrets, PEE and the 🇨🇴 Fondo available from day one.';
 
+  // ── Simulation (shared engine) ──
+  const sim = simulate();
+  allRows = sim.rows;
+
   // ── Net burn metrics ──
   const n = ages.length;
   const avgP2Spend = n > 0 ? ages.reduce((s,a)=>s+S[`p2s_${a}`],0)/n : 0;
   const avgP2Side  = n > 0 ? ages.reduce((s,a)=>s+S[`p2i_${a}`],0)/n : 0;
   // Today's euros: capital covers spending only with its REAL return (nominal return − inflation)
   const passiveReal = passive - frTotal * infl;
+  // Phases 3 and 4: the French capital left when the phase starts (end of the year before), not today's
+  const atStart = age => {
+    const y = age - sa, k = 1000 / Math.pow(1 + infl, y), h = id => sim.hist[id][y - 1] * k;
+    const cap = ['pea','pee','av','cto','liv','per','cash'].reduce((t, id) => t + h(id), 0);
+    return { cap, real: h('pea')*peaR + h('pee')*peaR + h('av')*avR + h('cto')*ctoR + h('liv')*livR + h('per')*perR - cap * infl };
+  };
+  const st3 = atStart(60), st4 = atStart(S.pensionAge);
   const burns = [
     avgP2Spend - (n > 0 ? ages.reduce((s,a)=>s+aptSaveAt(a),0)/n : 0) - avgP2Side  - S.partner1 - passiveReal/12,
-    S.spend2   - aptSaveAt(60)          - S.side2    - S.partner2 - passiveReal/12,   // apartment: as at the phase's start
-    S.spend3   - aptSaveAt(S.pensionAge) - S.side3    - S.partner3 - S.retraite - passiveReal/12,
+    S.spend2   - aptSaveAt(60)          - S.side2    - S.partner2 - st3.real/12,   // apartment: as at the phase's start
+    S.spend3   - aptSaveAt(S.pensionAge) - S.side3    - S.partner3 - S.retraite - st4.real/12,
   ];
   ['m-burn1','m-burn2','m-burn3'].forEach((id, i) => {
     document.getElementById(id).textContent = fmtBurn(burns[i]);
     document.getElementById(id).style.color = burnColor(burns[i]);
   });
+  document.getElementById('m-burn2-cap').textContent = `with the French €${fmt(st3.cap/1000)}K left at 60 (today's €)`;
+  document.getElementById('m-burn3-cap').textContent = `with the French €${fmt(st4.cap/1000)}K left at ${S.pensionAge} (today's €)`;
 
-  // ── Simulation (shared engine) ──
-  const sim = simulate();
-  allRows = sim.rows;
   renderPhaseCaps(sim);
   renderDrawAges(sim);
   const depleteAge = sim.lastsUntil;
   document.getElementById('m-atlock').textContent = fmtK(sim.atLock ?? (pea+av+cto));
   const mAge = document.getElementById('m-age');
   mAge.textContent = depleteAge ? String(depleteAge) : 'Past ' + (sa + HORIZON - 1);
+  const paidTo = depleteAge && (sim.rows[depleteAge - sa].shortfall > 0 ? depleteAge - 1 : depleteAge);   // that year is only partly paid
+  document.getElementById('m-age-paid').textContent = !depleteAge ? '' : paidTo < sa ? 'Not even the first year is fully paid' : 'Last year fully paid: ' + paidTo;
   const mShort = document.getElementById('m-short');
   if (sim.earlyYears.length) {
     // Cash + Livrets ran out before the lock ends: PEA/AV/CTO had to be used early
@@ -2451,6 +2491,7 @@ if (!scenarios.every(Boolean)) loadTabs({});   // first visit on this device: th
 initPhone();
 useCachedRate();
 draw(true);       // first render with the cached rate (instant)
+tabsAtOpen = tabsCopy();
 fetchCopEurRate(); // async: updates rate + redraws when ready
 cloudLoad();
 </script>
