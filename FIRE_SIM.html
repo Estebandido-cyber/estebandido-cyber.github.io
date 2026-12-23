@@ -703,12 +703,13 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
       <div class="sub-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <span style="font-size:13px;font-weight:500;color:var(--color-text-primary)">Assurance Vie</span>
-          <span class="tax-tag tax-av">~18% effective on gains</span>
+          <span class="tax-tag tax-av" id="av-tax-tag">~18% effective on gains</span>
         </div>
         <p class="draw-age" id="da-av"></p>
         <div class="row"><label>Amount (€K)</label><div class="stepper"><button onclick="step('av',-1)">−</button><span class="sval" id="av-v">20K</span><button onclick="step('av',1)">+</button></div></div>
         <div class="row"><label>Annual return (%)</label><div class="stepper"><button onclick="step('av-r',-0.5)">−</button><span class="sval" id="av-r-v">4%</span><button onclick="step('av-r',0.5)">+</button></div></div>
-        <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">After 8 yrs: €4.600/yr gains tax-free. Above: ~18% effective.</p>
+        <div class="row"><label>Contract 8 years old at</label><div class="stepper"><button onclick="step('av-8age',-1)">−</button><span class="sval" id="av-8age-v">Age 54</span><button onclick="step('av-8age',1)">+</button></div></div>
+        <p class="m-note" style="font-size:11px;color:var(--color-text-tertiary);margin:2px 0 0">Before 8 yrs: 30% on gains. After: 17,2% + 7,5% above €4.600 of gains per year, ~18% effective.</p>
       </div>
       <div class="sub-card" style="margin-bottom:0">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
@@ -926,7 +927,7 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
   <div class="be-panel">
     <p class="be-title">⚖️ Break-even side income — Phase 2</p>
     <div class="be-results" id="be-results"></div>
-    <p style="font-size:10px;color:var(--color-text-tertiary);margin:8px 0 0">Uniform monthly side income needed in Phase 2 to reach each target age, all else equal. Delta = difference vs your current Phase 2 avg side income.</p>
+    <p style="font-size:10px;color:var(--color-text-tertiary);margin:8px 0 0">Uses your side income year by year. Covered = your money lasts past that age. If not: the extra per month needed in every Phase 2 year.</p>
   </div>
 
   <!-- MONTE CARLO PANEL -->
@@ -981,8 +982,9 @@ table.bd tr.unlock-row td { padding-top: 8px; border-top: 2px solid var(--teal-b
 ═══════════════════════════════════════════════ */
 let COP_EUR = 3500;
 let copEurSavedAt = null; // timestamp of last successful fetch
-// Tax on gains at withdrawal (2026): PEA 18.6% prélèvements sociaux, CTO 31.4% PFU, AV ~18% effective after 8 yrs
-const TAX     = { pea: 0.186, av: 0.18, cto: 0.314, per: 0.186 };
+// Tax on gains at withdrawal (2026): PEA 18.6% prélèvements sociaux; CTO, and PER at pension age, 31.4% PFU;
+// AV 30% until the contract is 8 years old (avYoung, before age S['av-8age']), then ~18% effective
+const TAX     = { pea: 0.186, av: 0.18, avYoung: 0.30, cto: 0.314, per: 0.314 };
 const LS_KEY  = 'fire-sim-v1';
 
 const COL_ENTRIES = [
@@ -1003,7 +1005,7 @@ const FONDO_FEEDS = [
 
 // Default simulation state — overwritten by localStorage on load
 const S = {
-  pea:100, av:20, 'av-r':4, cto:45,
+  pea:100, av:20, 'av-r':4, 'av-8age':54, cto:45,
   'pea-r1':5,'pea-r2':5,'pea-r3':5,'pea-r4':5,'pea-r5':5,'pea-r6':5,'pea-r7':5,'pea-r8':5,'pea-r9':5,
   'cto-r1':5,'cto-r2':5,'cto-r3':5,'cto-r4':5,'cto-r5':5,'cto-r6':5,'cto-r7':5,'cto-r8':5,'cto-r9':5,
   'cto-sync':0,
@@ -1018,7 +1020,7 @@ const S = {
   spend3:1800, side3:200, partner3:0, retraite:400,
 };
 const LIM = {
-  pea:[0,500], av:[0,500], 'av-r':[0,10],
+  pea:[0,500], av:[0,500], 'av-r':[0,10], 'av-8age':[46,65],
   cto:[0,500], liv:[0,100], 'liv-r':[0,5], cash:[0,500],
   cop1:[10,500], 'cop1-r':[0,15], cop2:[10,1000], 'cop2-r':[0,15],
   cop3:[10,500], 'cop3-r':[1,5],  cop4:[10,200],  'cop4-r':[0,5], 'cop1-edo':[0,2000], 'cop1-edo-age':[46,90],
@@ -1091,6 +1093,8 @@ function migrateState(src) {
   // Apartment sale and herencia move into the Fondo at an age (Dec 2026, not results-neutral when the Fondo is ticked)
   if (src['cop3-sell-age'] === undefined) src['cop3-sell-age'] = 60;
   if (src['cop2-age'] === undefined) src['cop2-age'] = 60;
+  // Assurance Vie opened in 2026 (owner): 8 years old in 2034, at 54. Not results-neutral when it is drawn earlier
+  if (src['av-8age'] === undefined) src['av-8age'] = 54;
   // Monte Carlo settings (Dec 2026): display only, results unchanged
   const MC_DEF = { 'mc-target':80, 'mc-eq':16, 'mc-av':4, 'mc-fondo':8, 'mc-fx':10, 'mc-infl':1 };
   Object.keys(MC_DEF).forEach(k => { if (src[k] === undefined) src[k] = MC_DEF[k]; });
@@ -1314,7 +1318,7 @@ function areInYear(y) {
 }
 
 // ── Simulation engine — the ONLY place the year-by-year projection is computed ──
-// p2Side: optional uniform Phase 2 side income (break-even search); null = per-year values.
+// p2Extra: €/month added to every Phase 2 year's side income (break-even search; negative = less, never below 0).
 // All monthly amounts are in today's euros and grow with inflation (spend AND income).
 // If Cash + Livrets (+ the 🇨🇴 Fondo) run out while PEA/AV/CTO are locked, the lock is broken for what is
 // missing (drawn early, flagged) — spending is never dropped. lastsUntil = first age whose spending could
@@ -1389,7 +1393,7 @@ function setAptMode(m) {
 
 // mc (Monte Carlo only): per-year shocks { eq, av, fondo, fx: return multipliers; infl: added to inflation }.
 // Without mc the projection is the fixed-return one, unchanged.
-function simulate(p2Side = null, mc = null) {
+function simulate(p2Extra = null, mc = null) {
   const sa = S.startAge, infl = S.infl/100, lockYrs = S.lock;
   let idxC = 1, fxC = 1;   // mc: cumulative inflation index and peso level
   const avR = S['av-r']/100, livR = S['liv-r']/100, perR = S['per-r']/100, copDepr = S['cop-depr']/100;
@@ -1416,7 +1420,7 @@ function simulate(p2Side = null, mc = null) {
     if (y === lockYrs) atLock = bPea+bAv+bCto;   // the lock lifts at the start of this year
     let spend, side, partner, ret;
     if      (phase===1) { spend=S[`p2s_${sa+1}`]??1800; side=0;                                partner=S.partner1; ret=0; }
-    else if (phase===2) { spend=S[`p2s_${age}`];         side=p2Side ?? S[`p2i_${age}`];       partner=S.partner1; ret=0; }
+    else if (phase===2) { spend=S[`p2s_${age}`];         side=Math.max(0, S[`p2i_${age}`] + (p2Extra || 0)); partner=S.partner1; ret=0; }
     else if (phase===3) { spend=S.spend2;                 side=S.side2;                         partner=S.partner2; ret=0; }
     else                { spend=S.spend3;                 side=S.side3;                         partner=S.partner3; ret=S.retraite; }
     const aptSave = aptSaveAt(age);   // living in the Colombian apartment: no rent, its costs instead
@@ -1486,7 +1490,7 @@ function simulate(p2Side = null, mc = null) {
         if (bCto > 0 && need > 0) { const r = take('CTO','bk-cto',bCto,baseCto,TAX.cto,'cto'); if (r) { bCto=r.newBal; baseCto=r.newBasis; } }
         drawPee();
         if (bPea > 0 && need > 0) { const r = take('PEA','bk-pea',bPea,basePea,TAX.pea,'pea'); if (r) { bPea=r.newBal; basePea=r.newBasis; } }
-        if (bAv  > 0 && need > 0) { const r = take('AV','bk-av',bAv,baseAv,TAX.av,'av');       if (r) { bAv=r.newBal;  baseAv=r.newBasis;  } }
+        if (bAv  > 0 && need > 0) { const r = take('AV','bk-av',bAv,baseAv,age < S['av-8age'] ? TAX.avYoung : TAX.av,'av'); if (r) { bAv=r.newBal;  baseAv=r.newBasis;  } }
         // PER: legally locked until the pension age — never drawn early
         if (age >= S.pensionAge && bPer > 0 && need > 0) { const r = take('PER','bk-per',bPer,basePer,TAX.per,'per'); if (r) { bPer=r.newBal; basePer=r.newBasis; } }
       };
@@ -1601,49 +1605,41 @@ function renderMonteCarlo(m) {
   document.getElementById('mc-panel').classList.remove('mc-busy');
 }
 
-// Break-even helper: age the capital lasts until with a uniform Phase 2 side income (null = whole horizon)
-function shadowRun(p2Side) { return simulate(p2Side).lastsUntil; }
+// Break-even helper: age the capital lasts until with p2Extra €/month on top of the owner's own Phase 2 side
+// income, year by year (null = whole horizon)
+function shadowRun(p2Extra) { return simulate(p2Extra).lastsUntil; }
 
-// Binary search for minimum uniform Phase 2 side income to reach targetAge.
-// Returns €amount (rounded to nearest €10), 0 if already achieved, null if impossible.
+// Same verdict as 'Capital lasts': the plan as entered either passes targetAge or not (never an average: income
+// earned late helps less). Returns { ok, amount } in €/month over every Phase 2 year, steps of €10:
+// ok → how much less he could earn (null = passes with no side income at all); not ok → how much more is needed
+// (null = not even €10.000 more).
 function findBreakEven(targetAge) {
-  const atZero = shadowRun(0);
-  if (atZero === null || atZero > targetAge) return 0; // already fine
-  if (shadowRun(10000) !== null && shadowRun(10000) <= targetAge) return null; // impossible
-  let lo = 0, hi = 10000;
+  const passes = x => { const l = shadowRun(x); return l === null || l > targetAge; };
+  const ok = passes(0), most = ok ? Math.max(0, ...getP2Ages().map(a => S[`p2i_${a}`])) : 10000;
+  if (ok ? passes(-most) : !passes(most)) return { ok, amount: null };
+  let lo = 0, hi = most;   // ok: lo passes, hi doesn't · not ok: the other way round
   for (let i = 0; i < 25; i++) {
     const mid = (lo + hi) / 2;
-    const res = shadowRun(mid);
-    if (res === null || res > targetAge) hi = mid; else lo = mid;
+    if (passes(ok ? -mid : mid) === ok) lo = mid; else hi = mid;
   }
-  return Math.ceil(hi / 10) * 10;
+  return { ok, amount: ok ? Math.floor(lo / 10) * 10 : Math.ceil(hi / 10) * 10 };
 }
 
 function updateBreakEven() {
-  const ages = getP2Ages();
-  const currentAvg = ages.length > 0 ? ages.reduce((s,a) => s+S[`p2i_${a}`], 0) / ages.length : S.side2;
   const end = S.startAge + HORIZON - 1;   // last simulated age: never claim a later one
   let html = '';
   [75, 80, 85, 90].forEach(target => {
-    const needed = findBreakEven(target);
-    let cardCls, amountHtml, deltaTxt, deltaCls;
-    if (needed === null) {
-      cardCls='be-low'; deltaCls='low'; deltaTxt='Even €10K/mo is insufficient';
-      amountHtml='<p class="be-result-amount be-impossible">Not achievable</p>';
-    } else if (needed === 0) {
-      cardCls='be-ok'; deltaCls='ok'; deltaTxt='✓ Covered with no side income';
-      amountHtml='<p class="be-result-amount">€0 <span style="font-size:12px;font-weight:400">/mo</span></p>';
-    } else {
-      const diff = Math.round(needed - currentAvg);
-      if      (diff <= 0)   { cardCls='be-ok';   deltaCls='ok';   deltaTxt='✓ Already covered (+€'+fmt(Math.abs(diff))+' surplus)'; }
-      else if (diff <= 300) { cardCls='be-near';  deltaCls='near'; deltaTxt='↑ €'+fmt(diff)+'/mo more needed'; }
-      else                  { cardCls='be-low';   deltaCls='low';  deltaTxt='↑ €'+fmt(diff)+'/mo more needed'; }
-      amountHtml='<p class="be-result-amount">€'+fmt(needed)+' <span style="font-size:12px;font-weight:400">/mo</span></p>';
-    }
-    html += `<div class="be-result-card ${cardCls}">
-      <p class="be-result-age">Age ${Math.min(target, end)}${target > end ? ' (end)' : ''}</p>${amountHtml}
-      <p class="be-result-sub">avg side income needed</p>
-      <p class="be-result-delta ${deltaCls}">${deltaTxt}</p>
+    const { ok, amount } = findBreakEven(target);
+    const cls = ok ? 'ok' : amount !== null && amount <= 300 ? 'near' : 'low';
+    const big = ok ? '✓ Covered' : amount === null ? 'Not achievable' : `+€${fmt(amount)} <span style="font-size:12px;font-weight:400">/mo</span>`;
+    const sub = ok ? 'with your Phase 2 income' : amount === null ? 'in Phase 2 alone' : 'more in every Phase 2 year';
+    const delta = ok ? (amount === null ? 'Even with no side income' : amount > 0 ? `You could earn €${fmt(amount)}/mo less` : 'Just enough, no margin')
+      : amount === null ? 'Even €10K/mo more is insufficient' : `↑ on top of what you entered`;
+    html += `<div class="be-result-card be-${cls}">
+      <p class="be-result-age">Age ${Math.min(target, end)}${target > end ? ' (end)' : ''}</p>
+      <p class="be-result-amount${!ok && amount === null ? ' be-impossible' : ''}">${big}</p>
+      <p class="be-result-sub">${sub}</p>
+      <p class="be-result-delta ${cls}">${delta}</p>
     </div>`;
   });
   document.getElementById('be-results').innerHTML = html;
@@ -1673,7 +1669,7 @@ const getP2Ages = () => { const a=[],sa=S.startAge; for(let i=sa+1;i<=59;i++) a.
 
 function fmtLabel(k, v) {
   if (k === 'lock')    return v + ' yr' + (v !== 1 ? 's' : '');
-  if (k === 'startAge' || k === 'pensionAge') return 'Age ' + v;
+  if (k === 'startAge' || k === 'pensionAge' || k === 'av-8age') return 'Age ' + v;
   if (k === 'cop-depr') return dec(v) + '%';
   if (k === 'areM' || k === 'areDelay') return v + ' mo';
   if (/-r\d$/.test(k)) return dec(v) + '%';
@@ -2049,7 +2045,8 @@ function draw(silent) {
   document.getElementById('apt-note-ph3').textContent = aptPhaseNote(60, S.pensionAge - 1, S.spend2);
   document.getElementById('apt-note-ph4').textContent = aptPhaseNote(S.pensionAge, Infinity, S.spend3);
   document.getElementById('pension-note').textContent = `French pension (base + complementary, net) from age ${S.pensionAge}, in today's euros`;
-  document.getElementById('per-note').textContent = `Locked until age ${S.pensionAge} (pension age), never drawn early. Gains ~18,6% at exit (approximation).`;
+  document.getElementById('per-note').textContent = `Locked until age ${S.pensionAge} (pension age), never drawn early. 31,4% on gains at exit; amounts paid in count as untaxed (approximation).`;
+  document.getElementById('av-tax-tag').textContent = S.startAge < S['av-8age'] ? `30% on gains, ~18% from ${S['av-8age']}` : '~18% effective on gains';
   document.getElementById('lock-info').innerHTML =
     '<strong>PEA, AV and CTO</strong> locked until age <strong>'+(sa+lockYrs)+'</strong>. Cash, Livrets, PEE and the 🇨🇴 Fondo available from day one.';
 

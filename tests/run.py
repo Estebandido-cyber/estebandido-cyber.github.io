@@ -1434,7 +1434,7 @@ def fire_sim_rules(b):
             'are2': 1500, 'areM': 12, 'areDelay': 0, 'pensionAge': 65, 'per': 0, 'pee': 0}
     # One engine: break-even search, summary and table agree
     setup(base, 1800, 400)
-    r = ev("() => ({ shadow: shadowRun(400), last: simulate().lastsUntil, shown: document.getElementById('m-age').textContent })")
+    r = ev("() => ({ shadow: shadowRun(0), last: simulate().lastsUntil, shown: document.getElementById('m-age').textContent })")
     assert r['shadow'] == r['last'] and r['shown'] == (str(r['last']) if r['last'] else 'Past 89'), r
     # Income grows with inflation like spending (amounts are in today's euros)
     rows = ev("() => allRows.map(x => ({ age: x.age, phase: x.phase, inflow: x.inflow, spend: x.spend, y: x.year - 1 }))")
@@ -1459,7 +1459,7 @@ def fire_sim_rules(b):
         d = ev("r => drawFrom(1000, 10000, 4000, r)", rate)
         near(d['netReceived'], 1000, 'net covers the need'); near(d['taxPaid'], d['drawn'] * 0.6 * rate, 'tax on the gain share')
         near(d['newBasis'], 4000 - d['drawn'] * 0.4, 'basis reduced by the principal part')
-    assert ev("() => [TAX.pea, TAX.cto]") == [0.186, 0.314], 'tax rates 2026'
+    assert ev("() => [TAX.pea, TAX.cto, TAX.per, TAX.av, TAX.avYoung]") == [0.186, 0.314, 0.314, 0.18, 0.30], 'tax rates 2026'
     # Old saves load with identical results: ARE 6 × full + 6 × half, no latent gains, no PER, pension at 65
     m = ev("() => migrateState({ pea: 90, cto: 30, salary: 3000 })")
     assert (m['are2'], m['areM'], m['areDelay'], m['pea-basis'], m['cto-basis'], m['per'], m['pensionAge']) == (1500, 12, 0, 90, 30, 0, 65), m
@@ -1953,6 +1953,51 @@ def fire_works_without_chart_library(b):
     assert pg.evaluate("document.querySelectorAll('#bd-body tr').length") == 44 and pg.is_visible('#chart-missing')
     assert wait_until(pg, lambda: pg.query_selector('#mc-success')) and not errs, errs
     ctx.close()
+
+@test
+def fire_av_and_per_tax(b):
+    # AV: 30% on gains before the contract is 8 years old (age S['av-8age']), 18% from that age. PER: 31.4% on gains.
+    ctx = new_context(b, FakeWorker()); pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(500); ev = pg.evaluate
+    ev("""() => { Object.assign(S, { startAge: 46, pea: 0, cto: 0, pee: 0, liv: 0, cash: 0, per: 0, av: 300, 'av-r': 6, 'av-8age': 50, areM: 0, lock: 0,
+        infl: 0, partner1: 0, pensionAge: 62, 'per-r': 6 }); ensureAllP2(); applyColChecks({});
+        getP2Ages().forEach(a => { S['p2s_' + a] = 1000; S['p2i_' + a] = 0; }); draw(true); }""")
+    bal = basis = 300000.0; h = 1.06 ** 0.5
+    for age, tax in ev("simulate().rows.slice(0, 8).map(r => [r.age, r.taxPaid])"):
+        bal *= h; gain = 1 - basis / bal; rate = 0.30 if age < 50 else 0.18
+        gross = 12000 / (1 - rate * gain); want = gross * gain * rate
+        assert abs(tax - want) < 0.01, (age, tax, want)
+        basis -= gross * (1 - gain); bal = (bal - gross) * h
+    ev("Object.assign(S, { av: 0, cash: 192, per: 100, spend2: 1000, side2: 0, spend3: 1000, side3: 0, partner2: 0, partner3: 0, retraite: 0 }); draw(true)")
+    rows = ev("simulate().rows.map(r => [r.age, r.taxPaid])")     # cash pays 46–61 exactly, the PER from 62
+    assert all(t == 0 for a, t in rows if a < 62), rows[:17]
+    gain = 1 - 1 / 1.06 ** 16.5; want = 12000 / (1 - 0.314 * gain) * gain * 0.314
+    assert abs(dict(map(tuple, rows))[62] - want) < 0.01, (dict(map(tuple, rows))[62], want)
+    assert ev("migrateState({})['av-8age']") == 54, 'saves from before get the owner age'
+    assert not errs, errs; ctx.close()
+
+@test
+def fire_break_even_uses_real_years(b):
+    # Regression (Dec 2026): the cards compared averages, so income earned late could show 'covered' for an age the money
+    # did not reach. Card and 'Capital lasts' must always agree, and the amount shown must be the smallest that works.
+    ctx = new_context(b, FakeWorker()); pg, errs = open_page(ctx, 'FIRE_SIM.html'); pg.wait_for_timeout(500)
+    bad, seen = pg.evaluate("""() => { applyColChecks({}); Object.assign(S, { startAge: 46, 'av-8age': 46 }); ensureAllP2(); const A = getP2Ages(), bad = [], seen = {};
+      for (const spend of [1500, 1800, 2200]) for (const n of [2, 4, 7]) for (const v of [0, 700, 1500]) for (const late of [true, false]) {
+        A.forEach((a, i) => { S['p2s_' + a] = spend; S['p2i_' + a] = (late ? i >= A.length - n : i < n) ? v : 0; }); S.spend2 = S.spend3 = spend;
+        const own = A.map(a => S['p2i_' + a]), last = () => { const l = simulate().lastsUntil; return l === null ? 999 : l; };
+        const withExtra = x => { A.forEach((a, i) => S['p2i_' + a] = Math.max(0, own[i] + x)); const l = last(); A.forEach((a, i) => S['p2i_' + a] = own[i]); return l; };
+        for (const t of [75, 80, 85]) {
+          const q = findBreakEven(t), covered = last() > t;
+          let good = q.ok === covered;
+          if (q.amount !== null) good = good && (q.ok ? withExtra(-q.amount) > t && withExtra(-q.amount - 11) <= t : withExtra(q.amount) > t && withExtra(q.amount - 11) <= t);
+          else good = good && (q.ok ? withExtra(-1e6) > t : withExtra(10000) <= t);
+          const kind = (q.ok ? 'ok' : 'short') + (q.amount === null ? '-null' : ''); seen[kind] = (seen[kind] || 0) + 1;
+          if (!good) bad.push([spend, n, v, late, t, q, last()]);
+        } }
+      return [bad, seen]; }""")
+    assert not bad, bad[:5]
+    assert seen.get('ok', 0) > 5 and seen.get('short', 0) > 5 and seen.get('ok-null', 0) > 5, seen
+    pg.evaluate("draw(true)"); assert pg.evaluate("document.querySelectorAll('#be-results .be-result-card').length") == 4
+    assert not errs, errs; ctx.close()
 
 @test
 def fire_live_cop_rate(b):
