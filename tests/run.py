@@ -2018,6 +2018,18 @@ def fire_chart_per_tab(b):
             parts = sum(x[i] for k, x in d.items() if k != 'Total')
             assert abs(parts - d['Total'][i]) <= 6, f'stack ≠ total at point {i}: {parts} vs {d["Total"][i]}'
     check(get(), 1.03)
+    # Colombia: only 'Fondo' and 'Pending → Fondo'; each asset joins the Fondo at its own age, the total never moves
+    ev("Object.assign(S, { 'cop1-edo-age': 55, 'cop3-sell-age': 60, 'cop2-age': 64, 'chart-fut': 1 }); draw(true)")
+    c = dict(get()['ds']); assert [k for k in c if '🇨🇴' in k] == ['🇨🇴 Fondo', '🇨🇴 Pending → Fondo'], list(c)
+    h = ev("simulate().hist.col"); val = lambda k, i: h[k][i - 1] or 0
+    for age in range(48, 92):
+        i = age - 47; wait = sum(val(k, i) for k, a in (('cop4', 55), ('cop3', 60), ('cop2', 64)) if age < a)
+        assert abs(c['🇨🇴 Pending → Fondo'][i] - wait) < 1e-9, (age, c['🇨🇴 Pending → Fondo'][i], wait)
+        assert abs(c['🇨🇴 Fondo'][i] - (sum(val(k, i) for k in ('cop1', 'cop2', 'cop3', 'cop4')) - wait)) < 1e-9, age
+    assert c['🇨🇴 Pending → Fondo'][63 - 47] > 0 == c['🇨🇴 Pending → Fondo'][64 - 47]
+    ev("applyColChecks({ cop1: true, cop2: false, cop3: false, cop4: false }); draw(true)")
+    assert [k for k in dict(get()['ds']) if '🇨🇴' in k] == ['🇨🇴 Fondo'], 'nothing pending: no band'
+    ev("Object.assign(S, { 'cop1-edo-age': 60, 'cop2-age': 60, 'chart-fut': 0 }); applyColChecks({ cop2: true, cop3: true, cop4: true }); draw(true)")
     # The point at 60 is the capital shown in the Phase 3 header (≈ today's euros)
     cap = ev("document.getElementById('cap-ph3').textContent"); at60 = dict(get()['ds'])['Total'][13]
     assert f'{round(at60)}K' in cap.replace('.', ''), (cap, at60)

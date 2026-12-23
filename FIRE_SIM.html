@@ -1893,10 +1893,21 @@ function buildTotalProjGrid(elId, entries) {
 const CHART_ACCOUNTS = [['per','PER','#B07CE0'], ['av','AV','#4DC79A'], ['pea','PEA','#5B9BD5'], ['pee','PEE','#3FA7B5'], ['cto','CTO','#E8A040'], ['liv','Livrets','#7DC94E'], ['cash','Cash','#9E9D97']];
 function chartSeries(sim) {
   const infl = 1 + S.infl / 100, real = a => a.map((v, i) => S['chart-fut'] ? v : v / Math.pow(infl, i));
-  const accounts = COL_ENTRIES.filter(e => colIn(e.id))
-    .map(e => ({ label: '🇨🇴 ' + e.label, color: e.chartColor, data: real([S[e.id] * 1e6 / COP_EUR / 1000, ...sim.hist.col[e.id].map(v => v || 0)]) }))
+  const ages = [S.startAge, ...sim.rows.map(r => r.age + 1)];
+  // Colombia = two bands: the Fondo, and what has not joined it yet (Edo's loan, apartment, herencia: not spendable
+  // before their age). Each joins the Fondo at the point of its own age, so no asset is named (owner, 2026-12-23).
+  const fondo = ages.map(() => 0), pending = ages.map(() => 0);
+  COL_ENTRIES.filter(e => colIn(e.id)).forEach(e => {
+    const at = S[FONDO_FEEDS.find(f => f.id === e.id)?.age];
+    [S[e.id] * 1e6 / COP_EUR / 1000, ...sim.hist.col[e.id]].forEach((v, i) => {
+      (e.id === 'cop1' || ages[i] >= at ? fondo : pending)[i] += v || 0;
+    });
+  });
+  const col = colIn('cop1') ? [{ label: '🇨🇴 Fondo', color: '#F5D020', data: real(fondo) }] : [];
+  if (pending.some(v => v > 0)) col.push({ label: '🇨🇴 Pending → Fondo', color: '#FFF3B0', data: real(pending) });
+  const accounts = col
     .concat(CHART_ACCOUNTS.map(([k, label, color]) => ({ label, color, data: real([S[k], ...sim.hist[k]]) })));
-  return { ages: [S.startAge, ...sim.rows.map(r => r.age + 1)], accounts, total: real([sim.initTotal, ...sim.rows.map(r => r.total)].map(v => v / 1000)) };
+  return { ages, accounts, total: real([sim.initTotal, ...sim.rows.map(r => r.total)].map(v => v / 1000)) };
 }
 // Vertical marks: Phase 3, pension and, if it happens, the age the capital runs out. One text row each, so close ages never overlap.
 let chartMarks = [];
