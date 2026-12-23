@@ -240,6 +240,18 @@
   .mt-m { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
   .mt-m-v { color: var(--text); }
   .mt-m.zero, .mt-m.zero .mt-m-v { color: var(--text3); }
+  /* Split: what the owner pays alone (left, with subtotal) | joint methods (right, with subtotal) */
+  .mt-methods.split { display: flex; gap: 0; }
+  .mt-grp { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .mt-solo { flex: 1 1 auto; padding-right: 12px; }
+  .mt-joint { flex: 0 1 auto; padding-left: 12px; border-left: 1px solid var(--border); }
+  .mt-list { display: grid; grid-template-columns: 1fr; gap: 3px; flex: 1; align-content: start; }
+  .mt-tot {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px; white-space: nowrap;
+    margin-top: 1px; padding-top: 3px; border-top: 1px dashed var(--border2); color: var(--text2);
+  }
+  .mt-tot-l { font-size: 9px; letter-spacing: 1px; text-transform: uppercase; }
+  .mt-tot .mt-m-v { font-weight: 600; }
   .exc-boxes { display: flex; gap: 10px; margin-left: auto; }
   .exc-boxes[hidden] { display: none; }
   .exc-boxes:not([hidden]) + .month-total-badge { margin-left: 0; }
@@ -1014,6 +1026,8 @@
     .mt-main { order: 1; flex: 0 0 100%; margin-left: 0; }
     .mt-methods { grid-template-columns: repeat(4, 1fr); gap: 3px 10px; }
     .mt-m { justify-content: flex-start; }
+    .mt-methods.split .mt-solo .mt-list { grid-template-columns: repeat(var(--n), auto); gap: 3px 10px; justify-content: start; }
+    .mt-tot { justify-content: flex-start; }
     .exc-boxes { order: 2; }
     .entry-row.exc { box-shadow: none; }
     /* Header: logo + title row, then totals and buttons on full-width rows */
@@ -2391,6 +2405,10 @@ function rcFooter(r, eur) {
   if (big) parts.push(`<span class="rc-big">Biggest: ${escHtml(big.cat)} <b>${eur(big.amt)}</b></span>`);
   return parts.length ? `<div class="rc-others">${parts.join('<span class="rc-sep"> · </span>')}</div>` : '';
 }
+// Joint = paid together with the partner: name says joint/conjunta/compartida, or abbreviation starts with J (JC, JT)
+function isJointMethod(m) {
+  return /joint|conjunt|compart/i.test(m.name || '') || /^J/i.test(m.abbr || '');
+}
 // Viewed month by payment method, in Settings order; entries whose method is gone go to "Other" (only when > 0)
 function monthByMethod() {
   const prefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`;
@@ -2398,20 +2416,33 @@ function monthByMethod() {
   Object.keys(data).forEach(k => {
     if (k.startsWith(prefix)) (data[k] || []).forEach(e => { sums[e.method] = (sums[e.method] || 0) + (parseFloat(e.amt) || 0); });
   });
-  const rows = settings.methods.map(m => ({ abbr: m.abbr, color: m.color, v: sums[m.id] || 0 }));
+  const rows = settings.methods.map(m => ({ abbr: m.abbr, color: m.color, v: sums[m.id] || 0, joint: isJointMethod(m) }));
   const known = new Set(settings.methods.map(m => m.id));
   const other = Object.keys(sums).filter(id => !known.has(id)).reduce((t, id) => t + sums[id], 0);
-  if (Math.abs(other) >= 0.005) rows.push({ abbr: 'Other', color: 'var(--text2)', v: other });
+  if (Math.abs(other) >= 0.005) rows.push({ abbr: 'Other', color: 'var(--text2)', v: other, joint: false });
   return rows;
 }
 function updateMethodSplit() {
   const el = document.getElementById('mt-methods');
   if (!el) return;
-  el.innerHTML = monthByMethod().map(r => {
+  const n = v => `${Math.round(v).toLocaleString('fr-FR')} €`;
+  const row = r => {
     const zero = Math.round(r.v) === 0;
     return `<div class="mt-m${zero ? ' zero' : ''}"><span${zero ? '' : ` style="color:${escHtml(r.color)}"`}>● ${escHtml(r.abbr)}</span>` +
-           `<span class="mt-m-v">${Math.round(r.v).toLocaleString('fr-FR')} €</span></div>`;
-  }).join('');
+           `<span class="mt-m-v">${n(r.v)}</span></div>`;
+  };
+  const rows = monthByMethod();
+  const solo = rows.filter(r => !r.joint), joint = rows.filter(r => r.joint);
+  if (!solo.length || !joint.length) {            // nothing to split: plain grid as before
+    el.classList.remove('split');
+    el.innerHTML = rows.map(row).join('');
+    return;
+  }
+  // Subtotals from exact amounts, then rounded (like the month total)
+  const grp = (cls, label, list) => `<div class="mt-grp ${cls}" style="--n:${list.length}"><div class="mt-list">${list.map(row).join('')}</div>` +
+    `<div class="mt-tot" id="${cls}-tot"><span class="mt-tot-l">${label}</span><span class="mt-m-v">${n(list.reduce((t, r) => t + r.v, 0))}</span></div></div>`;
+  el.classList.add('split');
+  el.innerHTML = grp('mt-solo', 'Solo', solo) + grp('mt-joint', 'Joint', joint);
 }
 
 function updateHeaderTotals() {

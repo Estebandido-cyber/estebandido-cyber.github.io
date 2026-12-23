@@ -2152,6 +2152,34 @@ def xpenser_month_by_payment_method(b):
     ctx.close()
 
 @test
+def xpenser_solo_joint_subtotals(b):
+    """Monthly Total splits the methods: paid alone (left, 'Solo' subtotal) and joint (name joint/conjunta or
+    abbreviation starting with J, right, 'Joint' subtotal); subtotals sum exact amounts then round; no joint method = no split."""
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'XPENSE_TRACKER.html')
+    ev = pg.evaluate
+    assert wait_until(pg, lambda: ev("excReady"))
+    ev("""() => {
+        settings.methods = [{id: 'a', name: 'Alpha', abbr: 'AA', color: '#5b9ef0'}, {id: 'j', name: 'Shared', abbr: 'JX', color: '#a07ce0'},
+                            {id: 'b', name: 'Beta', abbr: 'BB', color: '#5cb88a'}, {id: 'k', name: 'Cuenta conjunta', abbr: 'CK', color: '#f0c060'}];
+        const n = new Date(), mk = d => getDateKey(n.getFullYear(), n.getMonth(), d);
+        data = {};
+        data[mk(1)] = [{cat: 'x', amt: '10.4', method: 'a'}, {cat: 'y', amt: '20.4', method: 'b'}, {cat: 'z', amt: '30.3', method: 'j'}];
+        data[mk(2)] = [{cat: 'w', amt: '5.3', method: 'k'}, {cat: 'old', amt: '1.4', method: 'gone'}];
+        renderMonth(); }""")
+    grp = ev("""sel => [...document.querySelectorAll(sel + ' .mt-m')].map(r => r.children[0].textContent.replace('● ', ''))""", '#mt-methods .mt-solo')
+    assert grp == ['AA', 'BB', 'Other'], grp
+    grp = ev("""sel => [...document.querySelectorAll(sel + ' .mt-m')].map(r => r.children[0].textContent.replace('● ', ''))""", '#mt-methods .mt-joint')
+    assert grp == ['JX', 'CK'], grp
+    tot = lambda i: ev("id => document.querySelector('#' + id + ' .mt-m-v').textContent.replace(/[\\u202f\\xa0 ]/g, '')", i)
+    assert tot('mt-solo-tot') == '32€', tot('mt-solo-tot')     # 10.4 + 20.4 + 1.4 = 32.2 (rounded rows would give 31)
+    assert tot('mt-joint-tot') == '36€', tot('mt-joint-tot')   # 30.3 + 5.3 = 35.6
+    ev("settings.methods = settings.methods.filter(m => m.id === 'a' || m.id === 'b'); renderMonth()")
+    assert ev("!document.getElementById('mt-methods').classList.contains('split') && !document.querySelector('.mt-tot')")
+    assert not errs, errs
+    ctx.close()
+
+@test
 def xpenser_recurring_keywords(b):
     """Recurring: entries grouped by first word (case/accents ignored, leading articles skipped); a keyword
     needs ≥ 2 entries in the viewed month; top 8 by total get a card, the rest is 'Others' (cards + Others =
