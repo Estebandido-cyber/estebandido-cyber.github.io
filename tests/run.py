@@ -2277,6 +2277,29 @@ def xpenser_exceptional_what_if(b):
     ctx.close()
 
 @test
+def xpenser_exceptional_typed_row(b):
+    """An entry typed into a row that was drawn empty (no re-render since) can be marked Exceptional;
+    clearing it again makes it unmarkable."""
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'XPENSE_TRACKER.html')
+    pg.set_viewport_size({'width': 1070, 'height': 596})
+    ev = pg.evaluate
+    assert wait_until(pg, lambda: ev("excReady"))
+    key = ev("""() => { const n = new Date(), k = getDateKey(n.getFullYear(), n.getMonth(), 1);
+        data = {}; data[k] = [{cat: '', amt: '', method: settings.methods[0].id}]; weeksAllOpen = true; renderMonth(); return k; }""")
+    row = '.entry-row[data-key="%s"]' % key
+    assert ev("s => document.querySelector(s).classList.contains('entry-empty')", row)
+    pg.fill(row + ' .entry-cat', 'Lunch'); pg.fill(row + ' .entry-amt', '12')
+    pg.click('#exc-mode-btn')
+    pg.click(row, force=True)
+    assert ev("excl.size") == 1 and ev("s => document.querySelector(s).classList.contains('exc')", row)
+    pg.click(row, force=True); pg.click('#exc-mode-btn')        # unmark, leave the mode
+    pg.fill(row + ' .entry-cat', ''); pg.fill(row + ' .entry-amt', '')
+    assert ev("s => document.querySelector(s).classList.contains('entry-empty')", row)
+    assert not errs, errs
+    ctx.close()
+
+@test
 def xpenser_month_by_payment_method(b):
     """Monthly Total lists the viewed month by payment method (Settings order, rounded €);
     a method no longer in Settings goes to 'Other'; unused methods show 0 € greyed; real figures only."""

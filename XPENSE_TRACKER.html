@@ -2215,6 +2215,9 @@ document.addEventListener('input', function(e) {
   const value = el.value;
   if (!data[key] || !data[key][idx]) return;
   data[key][idx][field] = value;
+  // A row drawn empty (placeholder) that gets typed into becomes a real entry: refresh the flag so it can be marked Exceptional
+  const row = el.closest('.entry-row');
+  if (row) row.classList.toggle('entry-empty', isEmptyEntry(data[key][idx]));
   if (field === 'amt') updateDayTotal(key);
   saveToStorage();
   updateMonthTotal();
