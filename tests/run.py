@@ -2893,34 +2893,38 @@ def hub_water_rules(b):
     assert tot() == 750, tot()
     for _ in range(5): pg.click('.w-btns [data-ml="-250"]')
     assert tot() == 0, tot()
-    # day goal changes only that day; a new default keeps past days with water at their old goal
+    # one goal (no per-day control); a new goal keeps past days with water at their old goal
     ev("k => LifeWater.add(2500, k)", y)
     g0 = ev("LifeWater.state().goal")
-    pg.click('.w-step [data-g="-1"]')
-    assert ev("k => LifeWater.goalOf(k)", today) == g0 - 250 and ev("k => LifeWater.goalOf(k)", y) == g0
+    assert not pg.query_selector('.w-sheet [data-g]'), 'per-day goal control is gone'
     pg.click('.w-foot [data-dg="1"]')
     assert ev("LifeWater.state().goal") == g0 + 250
     assert ev("k => LifeWater.goalOf(k)", y) == g0, 'past day with water must keep its goal'
-    assert ev("k => LifeWater.goalOf(k)", d2) == g0 + 250, 'empty day follows the default'
-    assert ev("k => LifeWater.goalOf(k)", today) == g0 - 250, 'own day goal wins over the default'
+    assert ev("k => LifeWater.goalOf(k)", d2) == g0 + 250 and ev("k => LifeWater.goalOf(k)", today) == g0 + 250, 'empty days and today follow the goal'
+    pg.click('.w-foot [data-dg="-1"]')
+    assert ev("LifeWater.state().goal") == g0
+    # v 1 day goals (set by hand) are dropped on load; v 2 ones (frozen goals) are kept
+    assert ev("LifeWater.normalize({ v: 1, days: { '2026-01-01': { c: { a: [1, 1] }, g: [2500, 5] } } }).days['2026-01-01'].g") is None
+    assert ev("LifeWater.normalize({ v: 2, days: { '2026-01-01': { c: { a: [1, 1] }, g: [2500, 5] } } }).days['2026-01-01'].g") == [2500, 5]
     # past day: tap its bar, the buttons work on that day
     pg.click(f'.w-bar[data-k="{d2}"]'); pg.click('.w-btns [data-ml="500"]')
     assert tot(d2) == 500 and tot() == 0, (tot(d2), tot())
     assert ev("document.getElementById('w-day').textContent") != 'Today'
     # averages: days before today with water only; goal reached over the 7 bars
     ev("k => LifeWater.add(3000, k)", d10)
-    ev("k => LifeWater.setDayGoal(k, 2500)", y)
+    ev("k => LifeWater.add(500, k)", y)                                  # y: 3000 = its goal
     pg.click(f'.w-bar[data-k="{y}"]')
-    assert ev("LifeWater.avg(7)") == {'ml': 1500, 'days': 2}, ev("LifeWater.avg(7)")
-    assert ev("LifeWater.avg(30)") == {'ml': 2000, 'days': 3}, ev("LifeWater.avg(30)")
+    assert ev("LifeWater.avg(7)") == {'ml': 1750, 'days': 2}, ev("LifeWater.avg(7)")
+    assert ev("LifeWater.avg(30)") == {'ml': 6500 / 3, 'days': 3}, ev("LifeWater.avg(30)")
     a7 = ev("document.getElementById('w-a7').textContent")
-    assert '1,5' in a7 and '2 d' in a7, a7
+    assert '1,75' in a7 and '2 d' in a7, a7
     assert ev("document.getElementById('w-hit').textContent") == '1 / 7'
     # synced: one counter per device and day
     dev = ev("LifeWater.device()")
     assert wait_until(pg, lambda: (worker.posted('water') or {}).get('days', {}).get(d10)), 'water not synced'
     days = worker.posted('water')['days']
-    assert days[y]['c'][dev][0] == 2500 and days[y]['g'][0] == 2500 and days[d2]['c'][dev][0] == 500, days
+    assert days[y]['c'][dev][0] == 3000 and days[y]['g'][0] == g0 and days[d2]['c'][dev][0] == 500, days
+    assert worker.posted('water')['v'] == 2
     pg.keyboard.press('Escape')
     assert ev("document.querySelector('.w-ov').hidden")
     assert not errs, errs
