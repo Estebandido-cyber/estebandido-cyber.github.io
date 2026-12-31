@@ -2592,6 +2592,33 @@ def lukas_ath_zone_and_action_rules(b):
     ctx.close()
 
 @test
+def lukas_card_taxes_match_tax_panel(b):
+    ctx = new_context(b, FakeWorker())
+    pg, errs = open_page(ctx, 'lukas_analyzer.html'); ev = pg.evaluate
+    # Rule: tax on gains only, a losing position does not offset a winning one
+    t = ev("() => accountTaxes([{account: 'CTO', glEur: 1000}, {account: 'CTO', glEur: -400}, {account: 'PERE', glEur: 100}, {account: 'AV', glEur: 0}], 30)")
+    assert t['CTO']['gain'] == 1000 and abs(t['CTO']['tax'] - 1000 * t['CTO']['rate']) < 1e-9, t
+    assert abs(t['PERE']['rate'] - ev("TAX_RULES.PERE.rate(30)")) < 1e-9 and t['AV']['tax'] == 0 and t['PEA']['tax'] == 0, t
+    # Cards = panel, before and after changing the IR bracket
+    cards = lambda: ev("Object.fromEntries([...document.querySelectorAll('.account-card')].map(c => [c.querySelector('.account-label').textContent, c.querySelector('.card-tax').textContent]))")
+    panel = lambda: ev("Object.fromEntries([...document.querySelectorAll('#taxTableBody tr')].filter(r => TAXED_ACCOUNTS.includes(r.cells[0].textContent)).map(r => [r.cells[0].textContent, [r.querySelector('.tax-rate-badge').textContent, r.cells[3].textContent]]))")
+    seen = []
+    for ir in ('11', '45'):
+        pg.select_option('#taxBracket', ir)
+        c, p = cards(), panel()
+        assert len(c) == 8 and p, (c, p)
+        for acc, (rate, amount) in p.items():
+            assert c[acc] == f'Tax {rate} · {amount}', (acc, c[acc], rate, amount)
+        assert c['Livret'] == c['Cash'] == 'Tax 0%', c
+        assert ev("document.getElementById('kpiTotalTax').textContent").endswith(' · ' + ev("document.getElementById('taxTotal').textContent"))
+        seen.append(c['PERE'])
+    assert seen[0] != seen[1], 'the bracket changes PERE'
+    # Order: totals, account cards, ATH section
+    assert ev("[...document.querySelectorAll('.kpis, #accountsRow, #athPanel')].map(e => e.id || e.className)") == ['kpis', 'accountsRow', 'athPanel']
+    assert not errs, errs
+    ctx.close()
+
+@test
 def lukas_chart_returns_net_of_flows_and_history(b):
     worker = FakeWorker()
     worker.hist = {'WPEA.PA': {'currency': 'EUR', 'd': ['2026-12-01', '2026-12-02', '2026-12-03'], 'c': [10, 11, 12]}}

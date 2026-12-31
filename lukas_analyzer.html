@@ -102,6 +102,9 @@
   .account-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
   .account-value { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; }
   .account-gl { font-size: 11px; margin-top: 4px; }
+  .card-tax { color: #fca5a5; font-size: 11px; margin-top: 4px; }
+  .card-tax span { white-space: nowrap; }
+  .card-tax.none { color: var(--muted); }
 
   .charts-row { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 12px; margin-bottom: 12px; }
   .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
@@ -379,6 +382,7 @@
       <div class="kpi-label">Total Portfolio Value</div>
       <div class="kpi-value accent" id="kpiTotal">—</div>
       <div class="kpi-sub" id="kpiTotalSub">cost basis: —</div>
+      <div class="kpi-sub card-tax" id="kpiTotalTax"></div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Total Unrealized G/L</div>
@@ -396,6 +400,8 @@
       <div class="kpi-sub">Livrets + Cash + Fonds €</div>
     </div>
   </div>
+
+  <div class="accounts-row" id="accountsRow"></div>
 
   <div class="panel ath-panel" id="athPanel">
     <div class="ath-head">
@@ -421,8 +427,6 @@
       <div class="ath-chart-note" id="athChartNote"></div>
     </div>
   </div>
-
-  <div class="accounts-row" id="accountsRow"></div>
 
   <div class="charts-row">
     <div class="chart-card">
@@ -958,14 +962,21 @@ function render() {
   document.getElementById('kpiInvest').textContent = fmt(rows.filter(r=>['PEA','CTO'].includes(r.account)).reduce((s,r)=>s+r.value,0));
   document.getElementById('kpiSavings').textContent = fmt([...fondsRows,...livretRows,...cashRow].reduce((s,r)=>s+r.value,0));
 
+  // Taxes: same figures as the Estimated Tax Liability panel
+  const taxes = accountTaxes([...rows, ...fondsRows], irBracket);
+  const taxedGain = TAXED_ACCOUNTS.reduce((s,a)=>s+taxes[a].gain,0), totalTax = TAXED_ACCOUNTS.reduce((s,a)=>s+taxes[a].tax,0);
+  document.getElementById('kpiTotalTax').innerHTML = `<span>Tax ${taxedGain>0?(totalTax/taxedGain*100).toFixed(1):'0.0'}% of gains</span> · <span>${fmt(totalTax)}</span>`;
+
   // Account cards
   const accounts = ['PEA','CTO','PEE','PERE','PERO','AV','Livret','Cash'];
   document.getElementById('accountsRow').innerHTML = accounts.map(acc => {
     const ar = allRows.filter(r=>r.account===acc);
     const val=ar.reduce((s,r)=>s+r.value,0), gl=ar.reduce((s,r)=>s+r.glEur,0), cost=ar.reduce((s,r)=>s+r.cost,0);
     const color=ACCOUNT_COLORS[acc], glClass=gl>0?'gain-cell':gl<0?'loss-cell':'neutral-cell';
-    if (acc==='Cash') return `<div class="account-card"><div class="account-label" style="color:${color}">Cash</div><input class="cash-input" type="number" value="${CASH}" onchange="updateCash(this.value)"><div class="account-gl neutral-cell">manual</div></div>`;
-    return `<div class="account-card"><div class="account-label" style="color:${color}">${acc}</div><div class="account-value">${fmt(val)}</div><div class="account-gl ${glClass}">${gl!==0?(gl>=0?'+':'')+fmt(gl,0)+' ('+fmtPct(gl/cost*100)+')':'stable'}</div></div>`;
+    const tx = taxes[acc];
+    const taxLine = tx ? `<div class="card-tax${tx.tax>0?'':' none'}"><span>Tax ${(tx.rate*100).toFixed(1)}%</span> · <span>${fmt(tx.tax)}</span></div>` : '<div class="card-tax none">Tax 0%</div>';
+    if (acc==='Cash') return `<div class="account-card"><div class="account-label" style="color:${color}">Cash</div><input class="cash-input" type="number" value="${CASH}" onchange="updateCash(this.value)"><div class="account-gl neutral-cell">manual</div>${taxLine}</div>`;
+    return `<div class="account-card"><div class="account-label" style="color:${color}">${acc}</div><div class="account-value">${fmt(val)}</div><div class="account-gl ${glClass}">${gl!==0?(gl>=0?'+':'')+fmt(gl,0)+' ('+fmtPct(gl/cost*100)+')':'stable'}</div>${taxLine}</div>`;
   }).join('');
 
   // Donuts
@@ -978,7 +989,7 @@ function render() {
   renderBarGL('chartGL', [...rows].sort((a,b)=>Math.abs(b.glEur)-Math.abs(a.glEur)).slice(0,12));
 
   // New panels
-  renderTax(rows, fondsRows, irBracket);
+  renderTax(rows, taxes, irBracket);
   renderIncome(fondsRows, livretRows);
   renderBenchmark(rows);
   renderHeatmaps(rows);
@@ -995,16 +1006,21 @@ function render() {
 }
 
 // ─── TAX PANEL ────────────────────────────────────────────────────────────────
-function renderTax(rows, fondsRows, ir) {
-  const accounts = ['PEA','CTO','PEE','PERE','PERO','AV'];
+const TAXED_ACCOUNTS = ['PEA','CTO','PEE','PERE','PERO','AV'];
+// Tax on the gains of each account: losing positions don't offset winning ones. Used by the cards and the panel.
+function accountTaxes(rows, ir) {
+  return Object.fromEntries(TAXED_ACCOUNTS.map(acc => {
+    const rate = TAX_RULES[acc].rate(ir);
+    const gain = rows.filter(r=>r.account===acc).reduce((s,r)=>s+Math.max(0,r.glEur),0);
+    return [acc, { rate, gain, tax: gain*rate }];
+  }));
+}
+function renderTax(rows, taxes, ir) {
   let totalTax=0, html='';
-  accounts.forEach(acc => {
+  TAXED_ACCOUNTS.forEach(acc => {
     const rule = TAX_RULES[acc];
-    const rate = rule.rate(ir);
-    const accRows = [...rows,...fondsRows].filter(r=>r.account===acc);
-    const totalGain = accRows.reduce((s,r)=>s+Math.max(0,r.glEur),0);
+    const { rate, gain: totalGain, tax } = taxes[acc];
     if (totalGain<=0) return;
-    const tax = totalGain*rate;
     totalTax += tax;
     html += `<tr>
       <td style="color:${ACCOUNT_COLORS[acc]};font-weight:600">${acc}</td>
