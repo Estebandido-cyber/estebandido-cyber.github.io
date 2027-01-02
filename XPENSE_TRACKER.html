@@ -1195,6 +1195,31 @@
     .trends-table .td-top { display: none; }
   }
 
+  /* ─── YEARS (income / expenses / net per year + all years) ─── */
+  .years-section { margin-top: 12px; }
+  .years-hint { margin-left: auto; font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text3); text-align: right; }
+  .years-hint b { font-weight: 500; }
+  .years-table { width: 100%; border-collapse: collapse; font-family: 'DM Mono', monospace; font-size: 12px; }
+  .years-table th { color: var(--text3); font-weight: 400; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; padding: 4px 8px 6px; border-bottom: 1px solid var(--border); text-align: right; }
+  .years-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; color: var(--text2); }
+  .years-table th:first-child, .years-table td:first-child { text-align: left; padding-left: 0; }
+  .years-table th:last-child, .years-table td:last-child { padding-right: 0; }
+  .years-table .yr-y { color: var(--text1); }
+  .years-table .yr-ytd { color: var(--text3); font-size: 10px; margin-left: 4px; }
+  .years-table .yr-all td { border-top: 1px solid var(--border2); border-bottom: none; font-weight: 500; color: var(--text1); }
+  .years-table .inc { color: var(--green); }
+  .years-table .exp { color: var(--red); }
+  .years-table .pos { color: var(--green); }
+  .years-table .neg { color: var(--red); }
+  .years-table .zer { color: var(--text3); }
+  .years-note { margin-top: 10px; font-size: 11px; color: var(--text3); }
+  .years-empty { font-size: 12px; color: var(--text3); }
+  @media (max-width: 600px) {
+    .years-hint { font-size: 10px; }
+    .years-table { font-size: 11px; }
+    .years-table th, .years-table td { padding-left: 4px; padding-right: 4px; }
+  }
+
   /* ─── UNDO TOAST ─── */
   .undo-toast {
     position: fixed;
@@ -1829,6 +1854,16 @@
       </table>
     </div>
   </div>
+
+  <!-- Years: income / expenses / net per year + all years -->
+  <div class="trends-section years-section">
+    <div class="trends-hdr" id="years-hdr" onclick="yearsToggle()">
+      <span class="week-chevron" id="years-chev">▶</span>
+      <span class="trends-title">Years</span>
+      <span class="years-hint" id="years-hint"></span>
+    </div>
+    <div class="trends-body" id="years-body"></div>
+  </div>
 </main>
 
 <!-- SAVE INDICATOR -->
@@ -2317,6 +2352,7 @@ function updateMonthTotal() {
   updateMethodSplit();
   updateExcLines();
   rcRender();
+  yearsRender();
 }
 // ── Recurring: entries grouped by keyword = first word of the item (case/accents ignored,
 // leading articles skipped). A keyword needs ≥ 2 entries in the month; top RC_N by total get a card,
@@ -3034,6 +3070,7 @@ function cfUpdateYear() {
   netEl.textContent  = (yearIncome === 0 && yearExpenses === 0) ? '-' : fmt(net);
   netEl.className    = 'cf-year-net-val ' + (yearIncome === 0 && yearExpenses === 0 ? 'zer' : net >= 0 ? 'pos' : 'neg');
 
+  yearsRender();
   const hdrIncome = document.getElementById('hdr-yr-income');
   const hdrNet    = document.getElementById('hdr-yr-net');
   if (hdrIncome) hdrIncome.textContent = yearIncome > 0 ? hdrFmt(yearIncome) : '—';
@@ -3564,6 +3601,83 @@ function notesUpdateCharcount(text) {
 let trendsYear = new Date().getFullYear();
 let trendsCategory = 'All';
 let trendsChart = null;
+
+// ═══════════════════════════════════════════════
+// YEARS — income, expenses, net and savings rate per year + all years (real figures)
+// ═══════════════════════════════════════════════
+// `now` = today (injectable for tests). Years = any year with an expense or an income entry.
+// Missing income = months without any income, from the first month with data to the last
+// finished month (the current month is not counted until it is over).
+function yearsStats(now = new Date()) {
+  const monthInc = cf => (cf.salary || 0) + (cf.partner || 0) + (cf.extra || 0) + (cf.extra2 || 0);
+  const exp = {}, inc = {}, months = new Set();
+  Object.keys(data).forEach(dk => {
+    const mk = dk.slice(0, 7), t = (data[dk] || []).reduce((a, e) => a + (parseFloat(e.amt) || 0), 0);
+    if (!t) return;
+    exp[mk.slice(0, 4)] = (exp[mk.slice(0, 4)] || 0) + t;
+    months.add(mk);
+  });
+  const incMonths = new Set();
+  Object.keys(cfData || {}).forEach(mk => {
+    if (!/^\d{4}-\d{2}$/.test(mk)) return;
+    const v = monthInc(cfData[mk] || {});
+    if (!v) return;
+    inc[mk.slice(0, 4)] = (inc[mk.slice(0, 4)] || 0) + v;
+    months.add(mk); incMonths.add(mk);
+  });
+  const ys = [...new Set([...Object.keys(exp), ...Object.keys(inc)])].sort();
+  const curY = String(now.getFullYear());
+  const lastDone = now.getFullYear() * 12 + now.getMonth() - 1;            // last finished month, as y*12+m
+  const first = [...months].sort()[0];
+  const firstN = first ? +first.slice(0, 4) * 12 + (+first.slice(5, 7) - 1) : null;
+  const rate = (i, n) => i > 0 ? Math.round(n / i * 100) : null;
+  const rows = ys.map(y => {
+    const i = inc[y] || 0, e = exp[y] || 0;
+    let missing = 0;
+    if (firstN != null) for (let m = 0; m < 12; m++) {
+      const n = +y * 12 + m;
+      if (n < firstN || n > lastDone) continue;
+      if (!incMonths.has(`${y}-${String(m + 1).padStart(2, '0')}`)) missing++;
+    }
+    return { y, inc: i, exp: e, net: i - e, rate: rate(i, i - e), ytd: y === curY, missing };
+  });
+  const ti = rows.reduce((a, r) => a + r.inc, 0), te = rows.reduce((a, r) => a + r.exp, 0);
+  const prev = rows.find(r => r.y === String(now.getFullYear() - 1)) || null;
+  return { rows, all: { inc: ti, exp: te, net: ti - te, rate: rate(ti, ti - te) }, prev };
+}
+function yearsEur(v, sign) {
+  const n = Math.round(v), s = Math.abs(n).toLocaleString('fr-FR') + ' €';
+  return !sign ? s : n > 0 ? '+' + s : n < 0 ? '−' + s : s;
+}
+function yearsRender() {
+  const hint = document.getElementById('years-hint');
+  if (!hint) return;
+  const st = yearsStats();
+  const cls = v => Math.round(v) > 0 ? 'pos' : Math.round(v) < 0 ? 'neg' : 'zer';
+  const col = v => `var(--${cls(v) === 'pos' ? 'green' : cls(v) === 'neg' ? 'red' : 'text3'})`;
+  const bits = [];                                           // collapsed header: last year's net + all years' net
+  if (st.prev) bits.push(`${st.prev.y}: <b style="color:${col(st.prev.net)}">${yearsEur(st.prev.net, true)}</b> saved`);
+  if (st.rows.length && !(st.rows.length === 1 && st.prev)) bits.push(`All: <b style="color:var(--text2)">${yearsEur(st.all.net, true)}</b>`);
+  hint.innerHTML = bits.join(' · ');
+  const body = document.getElementById('years-body');
+  if (!body.classList.contains('open')) return;             // table only built while open
+  if (!st.rows.length) { body.innerHTML = '<div class="years-empty">No data yet.</div>'; return; }
+  const pct = r => r == null ? '—' : r + ' %';
+  const row = (label, r, extra = '') => `<tr${extra}><td>${label}</td><td class="inc">${yearsEur(r.inc)}</td>` +
+    `<td class="exp">${yearsEur(r.exp)}</td><td class="${cls(r.net)}">${yearsEur(r.net, true)}</td><td>${pct(r.rate)}</td></tr>`;
+  const miss = st.rows.filter(r => r.missing).map(r => `${r.y}: ${r.missing} month${r.missing > 1 ? 's' : ''}`);
+  body.innerHTML = `<table class="years-table" id="years-table"><thead><tr><th>Year</th><th>Income</th><th>Expenses</th><th>Net</th><th>Rate</th></tr></thead><tbody>` +
+    st.rows.map(r => row(`<span class="yr-y">${r.y}</span>${r.ytd ? '<span class="yr-ytd">so far</span>' : ''}`, r, ` data-y="${r.y}"`)).join('') +
+    row('All years', st.all, ' class="yr-all"') + `</tbody></table>` +
+    (miss.length ? `<div class="years-note">⚠ Months without income entered (net looks lower): ${miss.join(' · ')}</div>` : '');
+}
+function yearsToggle() {
+  const body = document.getElementById('years-body');
+  const open = body.classList.toggle('open');
+  document.getElementById('years-chev').classList.toggle('open', open);
+  document.getElementById('years-hdr').classList.toggle('open', open);
+  yearsRender();
+}
 
 function trendsToggle() {
   const body = document.getElementById('trends-body');

@@ -2358,6 +2358,46 @@ def xpenser_solo_joint_subtotals(b):
     ctx.close()
 
 @test
+def xpenser_years_totals(b):
+    """Years section: per-year income (cashflow), expenses, net, savings rate; All years = sums; previous
+    calendar year picked for the header; months without income counted from the first month with data
+    up to the last finished month."""
+    worker = FakeWorker(); ctx = new_context(b, worker)
+    pg, errs = open_page(ctx, 'XPENSE_TRACKER.html')
+    ev = pg.evaluate
+    assert wait_until(pg, lambda: ev("excReady"))
+    st = ev("""() => {
+        data = { '2025-11-10': [{cat: 'a', amt: '100', method: 'm1'}], '2025-12-05': [{cat: 'b', amt: '50.5', method: 'm1'}],
+                 '2026-03-01': [{cat: 'c', amt: '200', method: 'm1'}], '2026-12-31': [{cat: 'd', amt: '300', method: 'm1'}],
+                 '2027-01-01': [{cat: 'e', amt: '40', method: 'm1'}], '2027-01-02': [{cat: '', amt: '', method: 'm1'}] };
+        cfData = { '2025-11': {salary: 1000}, '2025-12': {salary: 1000, extra: 20.4}, '2027-01': {salary: 500} };
+        for (let m = 1; m <= 12; m++) if (m !== 5 && m !== 8) cfData['2026-' + String(m).padStart(2, '0')] = {salary: 2000, partner: m === 2 ? 100 : 0};
+        renderMonth();
+        return yearsStats(new Date(2027, 0, 2)); }""")
+    r = {x['y']: x for x in st['rows']}
+    assert list(r) == ['2025', '2026', '2027'], list(r)
+    assert abs(r['2025']['inc'] - 2020.4) < 1e-6 and abs(r['2025']['exp'] - 150.5) < 1e-6 and r['2025']['rate'] == 93 and r['2025']['missing'] == 0
+    assert r['2026']['inc'] == 20100 and r['2026']['exp'] == 500 and r['2026']['net'] == 19600 and r['2026']['rate'] == 98
+    assert r['2026']['missing'] == 2, r['2026']                 # May and August without income
+    assert r['2027']['ytd'] and r['2027']['missing'] == 0       # January not finished yet: not counted
+    assert abs(st['all']['net'] - 21929.9) < 1e-6 and st['all']['rate'] == 97
+    assert st['prev']['y'] == '2026'
+    st = ev("yearsStats(new Date(2026, 5, 15))")                # mid-2026: Jan–May finished, May missing
+    assert {x['y']: x for x in st['rows']}['2026']['missing'] == 1 and st['prev']['y'] == '2025'
+    # Table (built when the section opens): one row per year + All years, rounded, signed net
+    pg.click('#years-hdr')
+    cells = ev("""() => [...document.querySelectorAll('#years-table tbody tr')].map(tr =>
+        [...tr.children].map(td => td.textContent.replace(/[\\u202f\\xa0 ]/g, '')))""")
+    assert [c[0][:4] for c in cells] == ['2025', '2026', '2027', 'Ally'], cells
+    assert cells[-1][1:] == ['22620€', '691€', '+21930€', '97%'], cells[-1]
+    assert cells[1][1:] == ['20100€', '500€', '+19600€', '98%'], cells[1]
+    # Live: a new expense updates the open table
+    ev("data['2026-12-31'].push({cat: 'f', amt: '100', method: 'm1'}); updateMonthTotal()")
+    assert ev("document.querySelector('#years-table tr[data-y=\"2026\"] td:nth-child(4)').textContent.replace(/[\\u202f\\xa0 ]/g, '')") == '+19500€'
+    assert not errs, errs
+    ctx.close()
+
+@test
 def xpenser_recurring_keywords(b):
     """Recurring: entries grouped by first word (case/accents ignored, leading articles skipped); a keyword
     needs ≥ 2 entries in the viewed month; top 8 by total get a card, the rest is 'Others' (cards + Others =
